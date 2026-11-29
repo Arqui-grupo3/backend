@@ -198,7 +198,7 @@ async function main() {
       res.end(JSON.stringify(message));
     } catch (err) {
       console.error('[connector] Error publicando desde API:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.writeHead(err.transient ? 503 : 400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message }));
     }
   });

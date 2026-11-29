@@ -52,13 +52,18 @@ async function createPublisher(connection) {
     const destination = destinationFor(type, routingKey);
 
     await new Promise((resolve, reject) => {
-      channel.publish(
-        destination.exchange,
-        destination.routingKey,
-        Buffer.from(JSON.stringify(message)),
-        { contentType: 'application/json', persistent: true, userId: `city.${OWN_CITY}` },
-        (err) => (err ? reject(err) : resolve())
-      );
+      const rejectTransient = (err) => reject(Object.assign(err, { transient: true }));
+      try {
+        channel.publish(
+          destination.exchange,
+          destination.routingKey,
+          Buffer.from(JSON.stringify(message)),
+          { contentType: 'application/json', persistent: true, userId: `city.${OWN_CITY}` },
+          (err) => (err ? rejectTransient(err) : resolve())
+        );
+      } catch (err) {
+        rejectTransient(err);
+      }
     });
 
     return message;

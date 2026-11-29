@@ -19,6 +19,8 @@ const reconciliation = require('./reconciliation');
 const admin = require('./admin');
 const cycles = require('./cycles');
 const sagas = require('./sagas');
+const outbox = require('./outbox');
+const { SFNClient } = require('@aws-sdk/client-sfn');
 const { createWalletClient } = require('./wallet');
 
 const REPORTS_ENABLED = process.env.REPORTS_ENABLED !== 'false';
@@ -32,6 +34,7 @@ let walletWorker;
 let buyerWorker;
 let reportWorker;
 let negotiationWorker;
+let outboxRelay;
 
 const PORT = process.env.PORT || 3000;
 const AUTH_REQUIRED = process.env.AUTH_REQUIRED === 'true';
@@ -896,6 +899,10 @@ initDb().then(() => {
     const published = await response.json();
     if (published.msgId !== envelope.msgId || published.idpk !== envelope.idpk) throw new Error('Connector no preservo IDs de la negociacion');
   }, { enabled: true });
+  outboxRelay = outbox.startRelay(pool, {
+    amqp: outbox.connectorHandler(CONNECTOR_URL),
+    'start-execution': outbox.startExecutionHandler(new SFNClient({}))
+  }, { enabled: process.env.OUTBOX_RELAY_ENABLED === 'true' });
      if (process.env.WALLET_BASE_URL && process.env.WALLET_API_KEY) {
      wallet = createWalletClient({ pool, baseUrl: process.env.WALLET_BASE_URL, apiKey: process.env.WALLET_API_KEY });
      walletWorker = wallet.startRetryWorker();
