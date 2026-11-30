@@ -38,6 +38,7 @@ async function oferta(pool, { decay = 6, fetchFn = fakeFetch(), sellable = 1000 
     now: () => T0, connectorUrl: 'http://connector', fetchFn,
   });
 }
+const updates = async (pool) => (await pool.query("SELECT payload FROM outbox WHERE payload->>'type' = 'offer-updated' ORDER BY seq")).rows.map((row) => row.payload);
 const precio = async (pool) => Number((await pool.query("SELECT price_per_energy FROM seller_offers WHERE offer_id = 'REE-cycle-1-offer'")).rows[0].price_per_energy);
 
 test('decayedPrice baja en línea recta cada minuto y se queda en el piso', () => {
@@ -57,17 +58,18 @@ test('la oferta guarda precio inicial, piso y bajada; cada minuto se publica off
   const offer = await oferta(pool);
   assert.equal(offer.pricePerEnergy, 255);
 
-  const fetchFn = fakeFetch();
-  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(0.5), fetchFn }), [], 'antes del minuto no cambia');
-  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(1), fetchFn }), [{ offerId: 'REE-cycle-1-offer', pricePerEnergy: 219.5 }]);
+  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(0.5) }), [], 'antes del minuto no cambia');
+  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(1) }), [{ offerId: 'REE-cycle-1-offer', pricePerEnergy: 219.5 }]);
   assert.equal(await precio(pool), 219.5);
-  assert.deepEqual(fetchFn.sent.at(-1), { type: 'offer-updated', cycleId: 'cycle-1', data: { offerId: 'REE-cycle-1-offer', remaining: 1000, pricePerEnergy: 219.5 } });
+  const [last] = (await updates(pool)).slice(-1);
+  assert.deepEqual({ type: last.type, cycleId: last.cycleId, data: last.data },
+    { type: 'offer-updated', cycleId: 'cycle-1', data: { offerId: 'REE-cycle-1-offer', remaining: 1000, pricePerEnergy: 219.5 } });
 
-  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(1.5), fetchFn }), [], 'el mismo escalón no se publica dos veces');
-  await seller.decayOfferPrices(pool, { now: () => min(7), fetchFn });
+  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(1.5) }), [], 'el mismo escalón no se publica dos veces');
+  await seller.decayOfferPrices(pool, { now: () => min(7) });
   assert.equal(await precio(pool), 42, 'llega al piso y no baja más');
-  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(8), fetchFn }), []);
-  assert.equal(fetchFn.sent.length, 2);
+  assert.deepEqual(await seller.decayOfferPrices(pool, { now: () => min(8) }), []);
+  assert.equal((await updates(pool)).length, 2);
 });
 
 test('un bid después de una bajada se cobra al precio nuevo', async (t) => {

@@ -880,15 +880,7 @@ app.get('/negotiations', authenticate, async (req, res) => {
 });
 
 initDb().then(() => {
-  reportWorker = reports.startWorker(pool, async envelope => {
-    const response = await fetch(`${CONNECTOR_URL}/publish`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(envelope), signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) throw new Error(`Publicacion de reporte: HTTP ${response.status}`);
-    const published = await response.json();
-    if (published.msgId !== envelope.msgId || published.idpk !== envelope.idpk) throw new Error('Connector no preservo IDs del reporte');
-  }, { enabled: REPORTS_ENABLED });
+  reportWorker = reports.startWorker(pool, { enabled: REPORTS_ENABLED });
 
   negotiationWorker = negotiations.startWorker(pool, async envelope => {
     const response = await fetch(`${CONNECTOR_URL}/publish`, {

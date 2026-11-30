@@ -30,7 +30,7 @@ async function enqueue(client, {
 }) {
   const msgId = randomUUID();
   const payload = kind === 'amqp'
-    ? { idpk, msgId, type, timestamp: now.toISOString(), cityId: process.env.CITY_ID, cycleId, data }
+    ? { idpk, msgId, type, timestamp: now.toISOString(), cycleId, data }
     : { stateMachineArn, name: idpk, input };
   const { rows } = await client.query(
     `INSERT INTO outbox (idpk, msg_id, kind, routing_key, payload, aggregate_key, cycle_id, deadline_at, priority, next_attempt_at, created_at)
@@ -41,7 +41,7 @@ async function enqueue(client, {
   );
   if (!rows.length) return { duplicate: true, idpk };
   await client.query("SELECT pg_notify('outbox', '')");
-  return { duplicate: false, seq: Number(rows[0].seq), idpk, msgId };
+  return { duplicate: false, seq: Number(rows[0].seq), idpk, msgId, payload };
 }
 
 async function expireOverdue(pool, now) {

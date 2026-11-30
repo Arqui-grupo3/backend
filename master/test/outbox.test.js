@@ -6,7 +6,6 @@ const { migrate } = require('../ledger');
 const outbox = require('../outbox');
 
 if (!process.env.TEST_DATABASE_URL) throw Error('Define TEST_DATABASE_URL de pruebas');
-process.env.CITY_ID = 'REE';
 
 const start = new Date('2030-01-01T12:00:00Z');
 const at = (ms) => new Date(+start + ms);
@@ -76,7 +75,6 @@ test('publica el envelope registrado, con su idpk y msgId, y marca la fila publi
     msgId: queued.msgId,
     type: 'offer',
     timestamp: start.toISOString(),
-    cityId: 'REE',
     cycleId: 'cycle-A',
     data: { offerId: 'REE-cycle-A-offer', quantity: 10, pricePerEnergy: 3 }
   });

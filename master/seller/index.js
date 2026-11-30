@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const outbox = require('../outbox');
 
 const CONNECTOR_URL = process.env.CONNECTOR_URL || 'http://connector:3001';
 const OWN_CITY = process.env.CITY_ID || 'REE';
@@ -67,6 +68,48 @@ async function dispatchToConnector(connectorUrl, payload, { fetchFn = globalThis
   return res.json().catch(() => ({}));
 }
 
+async function withTransaction(pool, work) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function enqueueOfferUpdated(client, offerId, now = new Date()) {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [offerId]);
+  const offer = await getSellerOffer(client, offerId);
+  if (offer.status !== 'active') return null;
+  return outbox.enqueue(client, {
+    type: 'offer-updated',
+    cycleId: offer.cycleId,
+    data: { offerId, remaining: offer.available, pricePerEnergy: Number(offer.pricePerEnergy) },
+    aggregateKey: offerId,
+    deadlineAt: offer.closesAt,
+    now
+  });
+}
+
+async function enqueueOfferWithdrawn(client, offerId, now = new Date()) {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [offerId]);
+  const offer = await getSellerOffer(client, offerId);
+  return outbox.enqueue(client, {
+    type: 'offer-withdrawn',
+    cycleId: offer.cycleId,
+    data: { offerId },
+    aggregateKey: offerId,
+    deadlineAt: offer.closesAt,
+    now
+  });
+}
+
 /**
  * Publica la oferta del vendedor hacia el feed de mercado AMQP (market.offer.REE).
  */
@@ -85,9 +128,7 @@ async function publishSellerOffer(pool, {
   priceFactor = 0.85,
   maxQuantity = null,
   priceDecayMinutes = 0,
-  now = () => Date.now(),
-  connectorUrl = CONNECTOR_URL,
-  fetchFn = globalThis.fetch
+  now = () => Date.now()
 } = {}) {
   if (!Number.isInteger(sellable) || sellable <= 0) return null;
   if (!cycleId || typeof cycleId !== 'string') fail('cycleId requerido');
@@ -112,36 +153,30 @@ async function publishSellerOffer(pool, {
   const decayMinutes = Number.isInteger(priceDecayMinutes) && priceDecayMinutes > 0 ? priceDecayMinutes : 0;
   const finalOfferId = offerId || `${cityId}-${cycleId}-offer`;
 
-  await createSellerOffer(pool, {
-    offerId: finalOfferId,
-    cycleId,
-    totalQuantity: quantity,
-    pricePerEnergy,
-    cityId,
-    minBid,
-    lastBidAt,
-    closesAt,
-    floorPrice,
-    decayMinutes,
-    lastOfferAt,
-    publishedAt: new Date(now())
-  });
-
-  const envelope = {
-    type: 'offer',
-    cycleId,
-    data: {
+  await withTransaction(pool, async (client) => {
+    await createSellerOffer(client, {
       offerId: finalOfferId,
-      quantity,
-      pricePerEnergy
-    }
-  };
-
-  try {
-    await dispatchToConnector(connectorUrl, envelope, { fetchFn });
-  } catch (err) {
-    console.error('[seller] Error publicando oferta en mercado:', err.message);
-  }
+      cycleId,
+      totalQuantity: quantity,
+      pricePerEnergy,
+      cityId,
+      minBid,
+      lastBidAt,
+      closesAt,
+      floorPrice,
+      decayMinutes,
+      lastOfferAt,
+      publishedAt: new Date(now())
+    });
+    await outbox.enqueue(client, {
+      type: 'offer',
+      cycleId,
+      data: { offerId: finalOfferId, quantity, pricePerEnergy },
+      aggregateKey: finalOfferId,
+      deadlineAt: toDate(closesAt),
+      now: new Date(now())
+    });
+  });
 
   return {
     offerId: finalOfferId,
@@ -227,76 +262,20 @@ async function sendBidNack({
 }
 
 /**
- * Emite offer-updated al feed de mercado para actualizar el remaining público.
- */
-async function publishOfferUpdated({
-  offerId,
-  cycleId,
-  remaining,
-  pricePerEnergy,
-  connectorUrl = CONNECTOR_URL,
-  fetchFn = globalThis.fetch
-} = {}) {
-  if (!offerId || !cycleId || !connectorUrl) return null;
-  const envelope = {
-    type: 'offer-updated',
-    cycleId,
-    data: {
-      offerId,
-      remaining: Math.max(0, remaining),
-      pricePerEnergy
-    }
-  };
-
-  try {
-    return await dispatchToConnector(connectorUrl, envelope, { fetchFn });
-  } catch (err) {
-    console.error(`[seller] Error enviando offer-updated para ${offerId}:`, err.message);
-    return null;
-  }
-}
-
-/**
- * Emite offer-withdrawn al feed de mercado cuando el inventario se agota.
- */
-async function publishOfferWithdrawn({
-  offerId,
-  cycleId,
-  connectorUrl = CONNECTOR_URL,
-  fetchFn = globalThis.fetch
-} = {}) {
-  if (!offerId || !cycleId || !connectorUrl) return null;
-  const envelope = {
-    type: 'offer-withdrawn',
-    cycleId,
-    data: {
-      offerId
-    }
-  };
-
-  try {
-    return await dispatchToConnector(connectorUrl, envelope, { fetchFn });
-  } catch (err) {
-    console.error(`[seller] Error enviando offer-withdrawn para ${offerId}:`, err.message);
-    return null;
-  }
-}
-
-/**
  * Interruptor de emergencia: retira las ofertas activas (las marca withdrawn y
  * publica offer-withdrawn). Los bids que lleguen después se rechazan con
  * OFFER_WITHDRAWN. Los swaps ya propuestos siguen su curso en la wallet.
  */
-async function withdrawActiveOffers(pool, { connectorUrl = CONNECTOR_URL, fetchFn = globalThis.fetch } = {}) {
-  const res = await pool.query(
-    `UPDATE seller_offers SET status = 'withdrawn', updated_at = now()
-     WHERE status = 'active'
-     RETURNING offer_id AS "offerId", cycle_id AS "cycleId"`
-  );
-  for (const offer of res.rows) {
-    await publishOfferWithdrawn({ ...offer, connectorUrl, fetchFn });
-  }
-  return res.rows;
+async function withdrawActiveOffers(pool) {
+  return withTransaction(pool, async (client) => {
+    const res = await client.query(
+      `UPDATE seller_offers SET status = 'withdrawn', updated_at = now()
+       WHERE status = 'active'
+       RETURNING offer_id AS "offerId", cycle_id AS "cycleId"`
+    );
+    for (const offer of res.rows) await enqueueOfferWithdrawn(client, offer.offerId);
+    return res.rows;
+  });
 }
 
 /**
@@ -347,7 +326,7 @@ async function getSellerOffer(pool, offerId) {
   const { rows } = await pool.query(
     `SELECT o.offer_id AS "offerId", o.cycle_id AS "cycleId", o.city_id AS "cityId",
             o.total_quantity AS "totalQuantity", o.price_per_energy::text AS "pricePerEnergy",
-            o.status,
+            o.status, o.closes_at AS "closesAt",
             (o.total_quantity - COALESCE(SUM(b.requested_quantity) FILTER (WHERE b.status IN ('reserved', 'proposed', 'settled')), 0))::int AS available
      FROM seller_offers o
      LEFT JOIN seller_bids b ON b.offer_id = o.offer_id
@@ -554,6 +533,7 @@ async function processIncomingBid(pool, bidEvent, {
          VALUES ($1, $2, $3, $4, $5, $6, $7, 'reserved', $8, $9)`,
         [idpk, offerId, cycleId, buyerCityId, bidEvent.userId || null, quantity, round2(pricePerEnergy), swapIdpk, JSON.stringify(bidEvent)]
       );
+      await enqueueOfferUpdated(client, offerId, new Date(now()));
       await client.query('COMMIT');
 
       decision = {
@@ -625,25 +605,8 @@ async function processIncomingBid(pool, bidEvent, {
     }
   }
 
-  // 6. Notificar al feed de mercado la actualización de stock remanente
-  if (decision && decision.accepted) {
-    await publishOfferUpdated({
-      offerId,
-      cycleId,
-      remaining: decision.available,
-      pricePerEnergy: decision.pricePerEnergy,
-      connectorUrl,
-      fetchFn
-    }).catch(() => null);
-
-    if (decision.available === 0) {
-      await publishOfferWithdrawn({
-        offerId,
-        cycleId,
-        connectorUrl,
-        fetchFn
-      }).catch(() => null);
-    }
+  if (decision && decision.accepted && decision.available === 0) {
+    await withTransaction(pool, (txClient) => enqueueOfferWithdrawn(txClient, offerId, new Date(now())));
   }
 
   return decision;
@@ -654,15 +617,19 @@ async function processIncomingBid(pool, bidEvent, {
  * con QUANTITY_UNAVAILABLE y el disponible actual, para que pueda reintentar.
  */
 async function releaseAndReject(pool, { idpk, bidEvent, connectorUrl = CONNECTOR_URL, fetchFn = globalThis.fetch }) {
-  const { rows } = await pool.query(
-    `UPDATE seller_bids SET status = 'released', rejection_reason = 'WALLET_REJECTED', updated_at = now()
-     WHERE idpk = $1 AND status = 'reserved'
-     RETURNING offer_id AS "offerId"`,
-    [idpk]
-  );
-  if (!rows.length) return null;
-  const offer = await getSellerOffer(pool, rows[0].offerId);
-  await sendBidRejected({ bidEvent, reason: 'QUANTITY_UNAVAILABLE', available: offer ? offer.available : 0, connectorUrl, fetchFn }).catch(() => null);
+  const offer = await withTransaction(pool, async (client) => {
+    const { rows } = await client.query(
+      `UPDATE seller_bids SET status = 'released', rejection_reason = 'WALLET_REJECTED', updated_at = now()
+       WHERE idpk = $1 AND status = 'reserved'
+       RETURNING offer_id AS "offerId"`,
+      [idpk]
+    );
+    if (!rows.length) return null;
+    await enqueueOfferUpdated(client, rows[0].offerId);
+    return getSellerOffer(client, rows[0].offerId);
+  });
+  if (!offer) return null;
+  await sendBidRejected({ bidEvent, reason: 'QUANTITY_UNAVAILABLE', available: offer.available, connectorUrl, fetchFn }).catch(() => null);
   return offer;
 }
 
@@ -728,19 +695,23 @@ async function handleSwapProposed(pool, eventOrOpts, { connectorUrl = CONNECTOR_
  */
 async function handleProposalRejected(pool, { swapIdpk, swapId }, { connectorUrl = CONNECTOR_URL, fetchFn = globalThis.fetch } = {}) {
   if (!swapIdpk && !swapId) return null;
-  const { rows } = await pool.query(
-    `UPDATE seller_bids
-     SET status = 'released', rejection_reason = 'PROPOSAL_REJECTED', updated_at = now()
-     WHERE (($1::text IS NOT NULL AND swap_idpk::text = lower($1)) OR ($2::text IS NOT NULL AND swap_id = $2))
-        AND status IN ('reserved', 'proposed')
-     RETURNING offer_id AS "offerId", raw_payload AS "rawPayload"`,
-    [swapIdpk || null, swapId || null]
-  );
-  const bid = rows[0];
-  if (!bid) return null;
-  const offer = await getSellerOffer(pool, bid.offerId);
-  await sendBidRejected({ bidEvent: bid.rawPayload, reason: 'QUANTITY_UNAVAILABLE', available: offer ? offer.available : 0, connectorUrl, fetchFn }).catch(() => null);
-  return bid;
+  const released = await withTransaction(pool, async (client) => {
+    const { rows } = await client.query(
+      `UPDATE seller_bids
+       SET status = 'released', rejection_reason = 'PROPOSAL_REJECTED', updated_at = now()
+       WHERE (($1::text IS NOT NULL AND swap_idpk::text = lower($1)) OR ($2::text IS NOT NULL AND swap_id = $2))
+          AND status IN ('reserved', 'proposed')
+       RETURNING offer_id AS "offerId", raw_payload AS "rawPayload"`,
+      [swapIdpk || null, swapId || null]
+    );
+    const bid = rows[0];
+    if (!bid) return null;
+    await enqueueOfferUpdated(client, bid.offerId);
+    return { bid, offer: await getSellerOffer(client, bid.offerId) };
+  });
+  if (!released) return null;
+  await sendBidRejected({ bidEvent: released.bid.rawPayload, reason: 'QUANTITY_UNAVAILABLE', available: released.offer.available, connectorUrl, fetchFn }).catch(() => null);
+  return released.bid;
 }
 
 /**
@@ -780,21 +751,12 @@ async function handleSwapReleased(pool, { swapIdpk, swapId, reason = 'SWAP_EXPIR
  * con el accept del comprador rechazado) y, si la oferta sigue activa, publica
  * offer-updated con el remanente corregido para que los compradores lo vean.
  */
-async function releaseSwap(pool, { swapIdpk = null, swapId = null, reason }, { connectorUrl = CONNECTOR_URL, fetchFn = globalThis.fetch } = {}) {
-  const released = await handleSwapReleased(pool, { swapIdpk, swapId, reason });
-  if (!released) return null;
-  const offer = await getSellerOffer(pool, released.offerId);
-  if (offer && offer.status === 'active') {
-    await publishOfferUpdated({
-      offerId: offer.offerId,
-      cycleId: offer.cycleId,
-      remaining: offer.available,
-      pricePerEnergy: Number(offer.pricePerEnergy),
-      connectorUrl,
-      fetchFn
-    });
-  }
-  return released;
+async function releaseSwap(pool, { swapIdpk = null, swapId = null, reason }) {
+  return withTransaction(pool, async (client) => {
+    const released = await handleSwapReleased(client, { swapIdpk, swapId, reason });
+    if (released) await enqueueOfferUpdated(client, released.offerId);
+    return released;
+  });
 }
 
 /**
@@ -815,7 +777,7 @@ function decayedPrice({ startPrice, floorPrice, decayMinutes, publishedAt, at })
   return Math.max(floorPrice, round2(startPrice - (startPrice - floorPrice) * frac));
 }
 
-async function decayOfferPrices(pool, { now = () => Date.now(), connectorUrl = CONNECTOR_URL, fetchFn = globalThis.fetch } = {}) {
+async function decayOfferPrices(pool, { now = () => Date.now() } = {}) {
   const { rows } = await pool.query(
     `SELECT offer_id AS "offerId", cycle_id AS "cycleId", price_per_energy::float8 AS price,
             start_price::float8 AS "startPrice", floor_price::float8 AS "floorPrice",
@@ -841,8 +803,11 @@ async function decayOfferPrices(pool, { now = () => Date.now(), connectorUrl = C
          WHERE offer_id = $1 AND status = 'active' AND price_per_energy > $2`,
         [o.offerId, target]
       );
-      await client.query('COMMIT');
       updated = res.rowCount > 0;
+      if (updated && (await getSellerOffer(client, o.offerId)).available > 0) {
+        await enqueueOfferUpdated(client, o.offerId, new Date(at));
+      }
+      await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
       throw err;
@@ -850,11 +815,6 @@ async function decayOfferPrices(pool, { now = () => Date.now(), connectorUrl = C
       client.release();
     }
     if (!updated) continue;
-
-    const offer = await getSellerOffer(pool, o.offerId);
-    if (offer && offer.available > 0) {
-      await publishOfferUpdated({ offerId: o.offerId, cycleId: o.cycleId, remaining: offer.available, pricePerEnergy: target, connectorUrl, fetchFn });
-    }
     changed.push({ offerId: o.offerId, pricePerEnergy: target });
   }
   return changed;
@@ -876,8 +836,7 @@ module.exports = {
   sendBidRejected,
   sendBidNack,
   cityFromUserId,
-  publishOfferUpdated,
-  publishOfferWithdrawn,
+  releaseAndReject,
   withdrawActiveOffers,
   dispatchToConnector
 };

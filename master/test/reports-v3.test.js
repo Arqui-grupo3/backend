@@ -4,6 +4,13 @@ const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
 const { migrate, recordEvent } = require('../ledger');
 const { runOnce, getReport } = require('../reports');
+const outbox = require('../outbox');
+
+const step = async (pool, handler, now) => {
+  const claimed = await runOnce(pool, now);
+  await outbox.runOnce(pool, { amqp: async (row) => handler(row.payload) }, { now: () => now });
+  return claimed;
+};
 
 if (!process.env.TEST_DATABASE_URL) throw Error('Define TEST_DATABASE_URL de pruebas');
 
@@ -44,8 +51,8 @@ test('el reporte se programa en reportOpensAt y se envía dentro del periodo de 
   assert.equal(+job.due_at, +at(10));
 
   const published = [];
-  assert.equal(await runOnce(pool, async (e) => published.push(e), at(9.99)), false, 'antes de reportOpensAt no se envía');
-  assert.equal(await runOnce(pool, async (e) => published.push(e), at(10)), true);
+  assert.equal(await step(pool, async (e) => published.push(e), at(9.99)), false, 'antes de reportOpensAt no se envía');
+  assert.equal(await step(pool, async (e) => published.push(e), at(10)), true);
   assert.equal(published.length, 1);
   assert.equal(published[0].type, 'negotiation-report');
   assert.equal(published[0].cycleId, 'cycle-2');
@@ -59,7 +66,7 @@ test('un give viejo de la E1 en otro ciclo no bloquea el reporte de un ciclo de 
   await recordEvent(pool, statusV3('cycle-2'));
 
   const published = [];
-  await runOnce(pool, async (e) => published.push(e), at(10));
+  await step(pool, async (e) => published.push(e), at(10));
   assert.equal(published.length, 1, 'el reporte salió');
   const job = await getReport(pool, 'cycle-2');
   assert.notEqual(job.status, 'blocked');

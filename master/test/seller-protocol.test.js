@@ -32,6 +32,8 @@ function fakeFetch() {
   return fn;
 }
 
+const outboxCount = async (pool) => (await pool.query('SELECT count(*)::int AS n FROM outbox')).rows[0].n;
+
 test('un bid sin precio se acepta al precio de la oferta y el swap lleva memo = offerId', async (t) => {
   const pool = await fixture(t);
   await seller.createSellerOffer(pool, { offerId: 'REE-cycle-1-offer', cycleId: 'cycle-1', totalQuantity: 1000, pricePerEnergy: 300 });
@@ -297,22 +299,23 @@ test('accept rechazado del comprador: se libera la reserva y se republica el rem
   await seller.handleSwapProposed(pool, { data: { swapId: 'swp-acc', idpk: decision.swapIdpk, token: 't', expiresAt: '2030-01-01T12:00:45Z' } }, { fetchFn: fakeFetch() });
   assert.equal(await disponible(pool), 600);
 
-  const fetchFn = fakeFetch();
-  const released = await seller.releaseSwap(pool, { swapId: 'swp-acc', reason: 'ACCEPT_REJECTED' }, { fetchFn });
+  const before = await outboxCount(pool);
+  const released = await seller.releaseSwap(pool, { swapId: 'swp-acc', reason: 'ACCEPT_REJECTED' });
   assert.ok(released);
   assert.equal(await estado(pool, incoming.idpk), 'released');
   assert.equal(await disponible(pool), 1000, 'la cantidad vuelve a estar disponible');
-  assert.equal(fetchFn.sent.length, 1);
-  assert.equal(fetchFn.sent[0].type, 'offer-updated');
-  assert.equal(fetchFn.sent[0].data.remaining, 1000);
+  assert.equal(await outboxCount(pool), before + 1);
+  const last = (await pool.query('SELECT payload FROM outbox ORDER BY seq DESC LIMIT 1')).rows[0].payload;
+  assert.equal(last.type, 'offer-updated');
+  assert.equal(last.data.remaining, 1000);
 });
 
 test('releaseSwap de un swap que no es nuestro no libera ni publica nada', async (t) => {
   const pool = await fixture(t);
   await bidPropuesto(pool);
-  const fetchFn = fakeFetch();
-  assert.equal(await seller.releaseSwap(pool, { swapId: 'swap-de-otro', reason: 'ACCEPT_REJECTED' }, { fetchFn }), null);
-  assert.equal(fetchFn.sent.length, 0);
+  const before = await outboxCount(pool);
+  assert.equal(await seller.releaseSwap(pool, { swapId: 'swap-de-otro', reason: 'ACCEPT_REJECTED' }), null);
+  assert.equal(await outboxCount(pool), before);
   assert.equal(await disponible(pool), 600);
 });
 

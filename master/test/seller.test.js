@@ -16,9 +16,11 @@ const {
   sendBidRejected,
   sendBidNack,
   cityFromUserId,
-  publishOfferUpdated,
-  publishOfferWithdrawn
+  releaseAndReject,
+  withdrawActiveOffers
 } = require('../seller');
+
+const queued = async (pool) => (await pool.query('SELECT payload FROM outbox ORDER BY seq')).rows.map((row) => row.payload);
 
 const hasDb = Boolean(process.env.TEST_DATABASE_URL);
 
@@ -58,6 +60,7 @@ async function fixture(t) {
   await pool.query(readFileSync(join(__dirname, '../migrations/009-seller-market-rules.sql'), 'utf8'));
   await pool.query(readFileSync(join(__dirname, '../migrations/010-strategy-config.sql'), 'utf8'));
   await pool.query(readFileSync(join(__dirname, '../migrations/013-seller-price-decay.sql'), 'utf8'));
+  await pool.query(readFileSync(join(__dirname, '../migrations/016-outbox.sql'), 'utf8'));
   return pool;
 }
 
@@ -252,7 +255,7 @@ test('seller: cálculo de precio competitivo frente a MET con cota inferior', ()
   assert.throws(() => calculateSellerPrice({ generationCost: -5 }), /generationCost debe ser número positivo/);
 });
 
-test('seller: sobres de publicación y rechazo para conector AMQP', async () => {
+test('seller: sobre de bid-rejected para conector AMQP', async () => {
   const published = [];
   const mockFetch = async (url, opts) => {
     published.push({ url, body: JSON.parse(opts.body) });
@@ -275,33 +278,6 @@ test('seller: sobres de publicación y rechazo para conector AMQP', async () => 
   assert.equal(published[0].body.routingKey, 'city.HGW');
   assert.equal(published[0].body.data.target, 'msg-bid-1');
   assert.equal(published[0].body.data.available, 14);
-
-  // 2. publishOfferUpdated
-  await publishOfferUpdated({
-    offerId: 'REE-offer-1',
-    cycleId: 'cycle-10',
-    remaining: 22,
-    pricePerEnergy: 320,
-    connectorUrl: 'http://mock-connector:3001',
-    fetchFn: mockFetch
-  });
-
-  assert.equal(published.length, 2);
-  assert.equal(published[1].body.type, 'offer-updated');
-  assert.equal(published[1].body.data.offerId, 'REE-offer-1');
-  assert.equal(published[1].body.data.remaining, 22);
-
-  // 3. publishOfferWithdrawn
-  await publishOfferWithdrawn({
-    offerId: 'REE-offer-1',
-    cycleId: 'cycle-10',
-    connectorUrl: 'http://mock-connector:3001',
-    fetchFn: mockFetch
-  });
-
-  assert.equal(published.length, 3);
-  assert.equal(published[2].body.type, 'offer-withdrawn');
-  assert.equal(published[2].body.data.offerId, 'REE-offer-1');
 });
 
 test('seller: flujo integrado de oferta, rechazo y actualización de remanente', { skip: !hasDb }, async (t) => {
@@ -325,8 +301,9 @@ test('seller: flujo integrado de oferta, rechazo y actualización de remanente',
 
   assert.equal(offer.quantity, 50);
   assert.equal(offer.pricePerEnergy, 340);
-  assert.equal(published[0].type, 'offer');
-  assert.equal(published[0].data.quantity, 50);
+  let messages = await queued(pool);
+  assert.equal(messages[0].type, 'offer');
+  assert.equal(messages[0].data.quantity, 50);
 
   // 2. Bid que excede la cantidad disponible (pide 60 kWh)
   const excessBid = {
@@ -344,8 +321,8 @@ test('seller: flujo integrado de oferta, rechazo y actualización de remanente',
 
   assert.equal(rejResult.accepted, false);
   assert.equal(rejResult.reason, 'QUANTITY_UNAVAILABLE');
-  assert.equal(published[1].type, 'bid-rejected');
-  assert.equal(published[1].data.available, 50);
+  assert.equal(published[0].type, 'bid-rejected');
+  assert.equal(published[0].data.available, 50);
 
   // 3. Bid que cabe (pide 30 kWh)
   const validBid = {
@@ -363,8 +340,59 @@ test('seller: flujo integrado de oferta, rechazo y actualización de remanente',
 
   assert.equal(accResult.accepted, true);
   assert.equal(accResult.available, 20);
-  assert.equal(published[2].type, 'offer-updated');
-  assert.equal(published[2].data.remaining, 20);
+  messages = await queued(pool);
+  assert.equal(messages[1].type, 'offer-updated');
+  assert.equal(messages[1].data.remaining, 20);
+});
+
+test('seller: la reserva y su offer-updated quedan en la misma transacción', { skip: !hasDb }, async (t) => {
+  const pool = await fixture(t);
+  await createSellerOffer(pool, { offerId: 'REE-tx-offer', cycleId: 'cycle-tx', totalQuantity: 40, pricePerEnergy: 300 });
+  await pool.query(`CREATE FUNCTION fallar_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'outbox caído'; END $$;
+    CREATE TRIGGER fallar_outbox BEFORE INSERT ON outbox FOR EACH ROW EXECUTE FUNCTION fallar_outbox();`);
+  const bid = { msgId: randomUUID(), idpk: randomUUID(), cycleId: 'cycle-tx', cityId: 'HGW', data: { offerId: 'REE-tx-offer', quantity: 10 } };
+  await assert.rejects(processIncomingBid(pool, bid, { connectorUrl: 'http://mock-connector:3001', fetchFn: async () => ({ ok: true, json: async () => ({}) }) }), /outbox caído/);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM seller_bids')).rows[0].n, 0);
+  assert.equal((await getSellerOffer(pool, 'REE-tx-offer')).available, 40);
+});
+
+test('seller: si la wallet rechaza la propuesta, sale un offer-updated con el remaining restaurado', { skip: !hasDb }, async (t) => {
+  const pool = await fixture(t);
+  const fetchFn = async () => ({ ok: true, json: async () => ({}) });
+  await createSellerOffer(pool, { offerId: 'REE-wallet-offer', cycleId: 'cycle-w', totalQuantity: 40, pricePerEnergy: 300 });
+  const bid = { msgId: randomUUID(), idpk: randomUUID(), cycleId: 'cycle-w', cityId: 'HGW', data: { offerId: 'REE-wallet-offer', quantity: 10 } };
+  const decision = await processIncomingBid(pool, bid, {
+    walletClient: { proposeSwap: async () => ({ status: 'failed' }) },
+    connectorUrl: 'http://mock-connector:3001',
+    fetchFn
+  });
+  assert.equal(decision.accepted, false);
+  const remaining = (await queued(pool)).filter((m) => m.type === 'offer-updated').map((m) => m.data.remaining);
+  assert.deepEqual(remaining, [30, 40]);
+});
+
+test('seller: agotar la oferta encola offer-updated en 0 y después offer-withdrawn', { skip: !hasDb }, async (t) => {
+  const pool = await fixture(t);
+  await createSellerOffer(pool, { offerId: 'REE-agotada', cycleId: 'cycle-z', totalQuantity: 10, pricePerEnergy: 300 });
+  const bid = { msgId: randomUUID(), idpk: randomUUID(), cycleId: 'cycle-z', cityId: 'HGW', data: { offerId: 'REE-agotada', quantity: 10 } };
+  await processIncomingBid(pool, bid, { connectorUrl: 'http://mock-connector:3001', fetchFn: async () => ({ ok: true, json: async () => ({}) }) });
+  const messages = await queued(pool);
+  assert.deepEqual(messages.map((m) => [m.type, m.data.remaining]), [['offer-updated', 0], ['offer-withdrawn', undefined]]);
+  const rows = (await pool.query('SELECT aggregate_key FROM outbox')).rows;
+  assert.ok(rows.every((row) => row.aggregate_key === 'REE-agotada'));
+});
+
+test('seller: releaseAndReject y withdrawActiveOffers escriben sus mensajes en el outbox', { skip: !hasDb }, async (t) => {
+  const pool = await fixture(t);
+  const fetchFn = async () => ({ ok: true, json: async () => ({}) });
+  await createSellerOffer(pool, { offerId: 'REE-rel', cycleId: 'cycle-r', totalQuantity: 20, pricePerEnergy: 300 });
+  const bid = { msgId: randomUUID(), idpk: randomUUID(), cycleId: 'cycle-r', cityId: 'HGW', data: { offerId: 'REE-rel', quantity: 5 } };
+  await processIncomingBid(pool, bid, { connectorUrl: 'http://mock-connector:3001', fetchFn });
+  const offer = await releaseAndReject(pool, { idpk: bid.idpk, bidEvent: bid, connectorUrl: 'http://mock-connector:3001', fetchFn });
+  assert.equal(offer.available, 20);
+  const withdrawn = await withdrawActiveOffers(pool);
+  assert.deepEqual(withdrawn.map((o) => o.offerId), ['REE-rel']);
+  assert.deepEqual((await queued(pool)).map((m) => m.type), ['offer-updated', 'offer-updated', 'offer-withdrawn']);
 });
 
 test('seller: detección de IDENTITY_MISMATCH, emisión de NACK 403 y registro en rejected_messages', { skip: !hasDb }, async (t) => {
