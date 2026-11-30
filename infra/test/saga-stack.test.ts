@@ -68,23 +68,29 @@ test('exporta los ARN de la maquina de estados, del secreto HMAC y de la tabla d
   });
 });
 
-test('declara ManagedPolicy con permisos minimos para la EC2 (sin wildcards ni secretos)', () => {
+test('declara ManagedPolicy para la EC2: StartExecution acotado y comodin solo en callbacks', () => {
   template.resourceCountIs('AWS::IAM::ManagedPolicy', 1);
   template.hasResourceProperties('AWS::IAM::ManagedPolicy', {
     ManagedPolicyName: 'EnergyShark-Ec2SagaConsumerPolicy'
   });
 
   const policies = template.findResources('AWS::IAM::ManagedPolicy');
-  const policyText = JSON.stringify(Object.values(policies)[0]);
+  const policy = Object.values(policies)[0] as any;
+  const policyText = JSON.stringify(policy);
   expect(policyText).toContain('dynamodb:UpdateItem');
   expect(policyText).toContain('dynamodb:GetItem');
   expect(policyText).toContain('states:SendTaskSuccess');
   expect(policyText).toContain('states:SendTaskFailure');
-  expect(policyText).toContain('EnergyShark-SellerSwapSaga');
-  expect(policyText).toContain('EnergyShark-BuyerSwapSaga');
   expect(policyText).not.toContain('secretsmanager:');
   expect(policyText).not.toContain('dynamodb:DeleteItem');
-  expect(policyText).not.toContain('"Resource":"*"');
+
+  const statements = policy.Properties.PolicyDocument.Statement as any[];
+  const start = statements.find((st) => st.Sid === 'StepFunctionsStartExecution');
+  expect(start.Action).toBe('states:StartExecution');
+  expect(JSON.stringify(start.Resource)).toContain('EnergyShark-SellerSwapSaga');
+  expect(JSON.stringify(start.Resource)).toContain('EnergyShark-BuyerSwapSaga');
+  const wildcards = statements.filter((st) => st.Resource === '*');
+  expect(wildcards.map((st) => st.Sid)).toEqual(['StepFunctionsTaskCallbacks']);
 });
 
 test('declara la tabla DynamoDB de task tokens en modo PAY_PER_REQUEST con TTL', () => {
