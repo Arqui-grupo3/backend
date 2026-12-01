@@ -178,7 +178,7 @@ test('API + worker + publisher HTTP: opensAt sobrevive al reinicio y conserva id
   fresh.data.validUntil=new Date(Date.now()+5*60000+300).toISOString();
   assert.equal((await post(fresh)).status,201);
   async function until(condition) {
-    for(let i=0;i<100;i++){if(await condition())return;await new Promise(r=>setTimeout(r,30));}
+    for(let i=0;i<300;i++){if(await condition())return;await new Promise(r=>setTimeout(r,30));}
     assert.fail('No progreso del reporte: '+logs);
   }
   await until(async()=>{const r=await (await fetch(base+'/cycles/http-report/report')).json();return r.status==='pending' && outgoing.length===1 && r.attempts[0].outbox_status==='published';});

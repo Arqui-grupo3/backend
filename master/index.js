@@ -20,6 +20,7 @@ const admin = require('./admin');
 const cycles = require('./cycles');
 const sagas = require('./sagas');
 const outbox = require('./outbox');
+const outboxTelemetry = require('./outbox/telemetry');
 const { SFNClient } = require('@aws-sdk/client-sfn');
 const { createWalletClient } = require('./wallet');
 
@@ -35,6 +36,7 @@ let buyerWorker;
 let reportWorker;
 let negotiationWorker;
 let outboxRelay;
+let outboxLagReporter;
 
 const PORT = process.env.PORT || 3000;
 const AUTH_REQUIRED = process.env.AUTH_REQUIRED === 'true';
@@ -895,6 +897,10 @@ initDb().then(() => {
     amqp: outbox.connectorHandler(CONNECTOR_URL),
     'start-execution': outbox.startExecutionHandler(new SFNClient({}))
   }, { enabled: process.env.OUTBOX_RELAY_ENABLED === 'true' });
+  outboxLagReporter = outbox.startLagReporter(pool, {
+    record: outboxTelemetry.recordLag,
+    onError: (err) => console.error('[outbox] Error midiendo el atraso:', err.message)
+  });
      if (process.env.WALLET_BASE_URL && process.env.WALLET_API_KEY) {
      wallet = createWalletClient({ pool, baseUrl: process.env.WALLET_BASE_URL, apiKey: process.env.WALLET_API_KEY });
      walletWorker = wallet.startRetryWorker();
