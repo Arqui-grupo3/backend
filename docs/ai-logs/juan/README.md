@@ -56,3 +56,29 @@ Los archivos describen esta conversación histórica, no el estado actual de tod
 Se priorizaron los pedidos de diagnóstico y corrección de errores. Se omitieron los mensajes muy generales o de continuación, como el pedido inicial de ayuda con el trabajo, el envío de los enunciados como contexto, «Soy el P2 en el roadmap», «Que mas podemos hacer mientras», «Leerlo con Chrome», «Primero pego Notion» y las confirmaciones del tipo «Sí, te la paso». El trabajo asociado a ellos queda descrito en los registros.
 
 Las salidas de terminal pegadas por el usuario se resumen. El nombre del host de la EC2 se reemplazó por `<host-ec2>`. Se conservaron las hipótesis equivocadas y los errores de la IA, porque muestran el proceso real de diagnóstico y la revisión humana.
+
+---
+
+# AI logs — P2 — Entrega 3
+
+- Integrante: P2, ciudad REE, grupo 3.
+- Asistente: Claude Code (Claude Opus 5.5), con agentes Explore (Haiku) y programador (Sonnet) desde el registro 14.
+- Periodo documentado: 23 de noviembre al 1 de diciembre de 2026, America/Santiago.
+- Conversación: «Explicación del ADR 8 de la entrega 3».
+- Alcance: ADR 8, CDK base, outbox (1.3 y 1.4), métrica de atraso (2.5), feed SSE (2.4 y 3.2), poda del outbox, IaC mínima (3.6) y prueba de caída (3.3).
+
+## Índice
+
+| Registro | Contenido |
+| --- | --- |
+| [10 · ADR 8 y Fase 0](2026-11-23-24-p2-10-adr8-y-cdk-base.md) | Lectura del enunciado, ADR de AD8, proyecto CDK base, secretos y bootstrap fallido por permisos. |
+| [11 · Outbox y productores](2026-11-29-30-p2-11-outbox-y-productores.md) | Tabla y relay (1.3), reporte y ofertas por el outbox (1.4), desvíos del ADR y su ajuste. |
+| [12 · Métrica, conflictos y pruebas intermitentes](2026-11-30-12-01-p2-12-metrica-y-pruebas.md) | Métrica de atraso (2.5), conflicto develop/main y diagnóstico de la prueba de ledger. |
+| [13 · Feed SSE](2026-12-01-p2-13-feed-sse.md) | Decisión de ruta y autenticación, backend (2.4), vista con reconexión (3.2) y prueba en producción. |
+| [14 · Poda, IaC y prueba de caída](2026-12-01-p2-14-poda-e-iac.md) | Agentes de proyecto, poda del outbox, IaC mínima de API Gateway, EC2, S3 y CloudFront, y prueba de caída en producción. |
+
+## Criterios de edición
+
+Se omitieron los mensajes de continuación o de rutina, como «Sí, escríbelo», «Sí, apruebo», «que nos queda», los pedidos de `git pull` y los pegados de salida de terminal sin una pregunta nueva. El trabajo asociado queda descrito en los registros.
+
+Las salidas de terminal y los conflictos de merge pegados por el usuario se resumen. Se omiten los secretos, los tickets del feed y la dirección de la EC2. Se conservaron los errores de la IA y de las pruebas, porque muestran el proceso real y la revisión humana.
