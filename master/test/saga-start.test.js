@@ -133,3 +133,64 @@ test('sagaEnabled: default false, persiste y rechaza no booleanos', async (t) =>
   // el ciclo ya congelado no cambia a mitad de ciclo
   assert.equal((await config.getForCycle(pool, 'cycle-1')).sagaEnabled, false);
 });
+
+for (const [outboxStatus, expectedRejection, expectedBidRejected] of [
+  ['expired', 'SAGA_START_EXPIRED', 'MARKET_CLOSED'],
+  ['failed', 'SAGA_START_FAILED', 'QUANTITY_UNAVAILABLE']
+]) {
+  test(`releaseOrphanSagaBids libera reserva cuando start-execution queda ${outboxStatus}`, async (t) => {
+    const pool = await fixture(t);
+    const incoming = bid(400);
+    await seller.processIncomingBid(pool, incoming, { fetchFn: fakeFetch() });
+    assert.equal((await seller.getSellerOffer(pool, 'REE-cycle-1-offer')).available, 600);
+
+    await pool.query(
+      `UPDATE outbox SET status = $2 WHERE kind = 'start-execution' AND idpk = $1`,
+      [incoming.idpk, outboxStatus]
+    );
+
+    const fetchFn = fakeFetch();
+    const released = await seller.releaseOrphanSagaBids(pool, { fetchFn });
+    assert.equal(released.length, 1);
+    assert.equal(released[0].idpk, incoming.idpk);
+    assert.equal(released[0].reason, expectedRejection);
+    assert.equal(released[0].available, 1000);
+
+    const row = (await pool.query('SELECT status, rejection_reason FROM seller_bids WHERE idpk = $1', [incoming.idpk])).rows[0];
+    assert.equal(row.status, 'released');
+    assert.equal(row.rejection_reason, expectedRejection);
+    assert.equal((await seller.getSellerOffer(pool, 'REE-cycle-1-offer')).available, 1000);
+
+    const updates = (await pool.query(
+      `SELECT payload FROM outbox WHERE kind = 'amqp' AND payload->>'type' = 'offer-updated' ORDER BY seq`
+    )).rows;
+    assert.equal(updates.at(-1).payload.data.remaining, 1000);
+
+    const rejected = fetchFn.sent.filter((m) => m.type === 'bid-rejected');
+    assert.equal(rejected.length, 1);
+    assert.equal(rejected[0].reason, expectedBidRejected);
+    if (expectedBidRejected === 'QUANTITY_UNAVAILABLE') {
+      assert.equal(rejected[0].data.available, 1000);
+    }
+
+    // Idempotente: una segunda corrida no vuelve a liberar ni encolar
+    const second = await seller.releaseOrphanSagaBids(pool, { fetchFn: fakeFetch() });
+    assert.equal(second.length, 0);
+  });
+}
+
+test('releaseOrphanSagaBids no toca filas pending o published', async (t) => {
+  const pool = await fixture(t);
+  const pendingBid = bid(300);
+  const publishedBid = bid(200);
+  await seller.processIncomingBid(pool, pendingBid, { fetchFn: fakeFetch() });
+  await seller.processIncomingBid(pool, publishedBid, { fetchFn: fakeFetch() });
+  await pool.query(
+    `UPDATE outbox SET status = 'published' WHERE kind = 'start-execution' AND idpk = $1`,
+    [publishedBid.idpk]
+  );
+
+  const released = await seller.releaseOrphanSagaBids(pool, { fetchFn: fakeFetch() });
+  assert.equal(released.length, 0);
+  assert.equal((await seller.getSellerOffer(pool, 'REE-cycle-1-offer')).available, 500);
+});

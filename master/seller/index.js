@@ -857,10 +857,106 @@ async function decayOfferPrices(pool, { now = () => Date.now() } = {}) {
   return changed;
 }
 
+/**
+ * Libera reservas de vendedor cuya fila `start-execution` en el outbox quedó
+ * `expired` o `failed` (la saga nunca arrancó). En la misma transacción suelta
+ * el inventario y encola `offer-updated` con el `remaining` real, evitando
+ * reservas huérfanas al cierre (ADR 0007 / tarea 3.3).
+ */
+async function releaseOrphanSagaBids(pool, {
+  connectorUrl = CONNECTOR_URL,
+  fetchFn = globalThis.fetch,
+  now = () => Date.now()
+} = {}) {
+  const { rows: orphans } = await pool.query(
+    `SELECT b.idpk, b.offer_id AS "offerId", o.status AS "outboxStatus"
+     FROM seller_bids b
+     JOIN outbox o ON o.kind = 'start-execution' AND o.idpk::text = b.idpk::text
+     WHERE b.via_saga = true
+       AND b.status = 'reserved'
+       AND o.status IN ('expired', 'failed')
+     ORDER BY b.created_at ASC`
+  );
+
+  const released = [];
+  for (const row of orphans) {
+    const isExpired = row.outboxStatus === 'expired';
+    const rejectionReason = isExpired ? 'SAGA_START_EXPIRED' : 'SAGA_START_FAILED';
+    const bidRejectedReason = isExpired ? 'MARKET_CLOSED' : 'QUANTITY_UNAVAILABLE';
+
+    const result = await withTransaction(pool, async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [row.offerId]);
+      const { rows } = await client.query(
+        `UPDATE seller_bids
+         SET status = 'released', rejection_reason = $2, updated_at = now()
+         WHERE idpk = $1 AND status = 'reserved'
+         RETURNING idpk, offer_id AS "offerId", raw_payload AS "rawPayload"`,
+        [row.idpk, rejectionReason]
+      );
+      if (!rows.length) return null;
+      await enqueueOfferUpdated(client, row.offerId, new Date(now()));
+      const offer = await getSellerOffer(client, row.offerId);
+      return { bid: rows[0], offer };
+    });
+
+    if (!result) continue;
+    const available = result.offer ? result.offer.available : 0;
+    if (result.bid.rawPayload) {
+      await sendBidRejected({
+        bidEvent: result.bid.rawPayload,
+        reason: bidRejectedReason,
+        available,
+        connectorUrl,
+        fetchFn
+      }).catch(() => null);
+    }
+    released.push({
+      idpk: result.bid.idpk,
+      offerId: result.bid.offerId,
+      reason: rejectionReason,
+      available
+    });
+  }
+
+  return released;
+}
+
+function startOrphanSagaReaper(pool, {
+  enabled = true,
+  intervalMs = 10_000,
+  connectorUrl = CONNECTOR_URL,
+  fetchFn = globalThis.fetch,
+  now = () => Date.now(),
+  onError = (err) => console.error('[seller] Error liberando reservas huérfanas de saga:', err.message)
+} = {}) {
+  if (!enabled) return { stop: () => {} };
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const released = await releaseOrphanSagaBids(pool, { connectorUrl, fetchFn, now });
+      for (const item of released) {
+        console.warn(`[seller] Reserva huérfana liberada: bid=${item.idpk} offer=${item.offerId} reason=${item.reason} available=${item.available}`);
+      }
+    } catch (err) {
+      onError(err);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(tick, intervalMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  tick();
+  return { stop: () => clearInterval(timer) };
+}
+
 module.exports = {
   decayedPrice,
   decayOfferPrices,
   releaseSwap,
+  releaseOrphanSagaBids,
+  startOrphanSagaReaper,
   createSellerOffer,
   getSellerOffer,
   processIncomingBid,
