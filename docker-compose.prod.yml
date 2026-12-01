@@ -56,6 +56,7 @@ services:
       INTERNAL_SAGA_HMAC_SECRET: ${INTERNAL_SAGA_HMAC_SECRET:-}
       AWS_REGION: ${AWS_REGION:-us-east-2}
       TASK_TOKENS_TABLE_NAME: ${TASK_TOKENS_TABLE_NAME:-}
+      SELLER_SAGA_STATE_MACHINE_ARN: ${SELLER_SAGA_STATE_MACHINE_ARN:-}
     depends_on:
       db:
         condition: service_healthy

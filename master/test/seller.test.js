@@ -61,6 +61,7 @@ async function fixture(t) {
   await pool.query(readFileSync(join(__dirname, '../migrations/010-strategy-config.sql'), 'utf8'));
   await pool.query(readFileSync(join(__dirname, '../migrations/013-seller-price-decay.sql'), 'utf8'));
   await pool.query(readFileSync(join(__dirname, '../migrations/016-outbox.sql'), 'utf8'));
+  await pool.query(readFileSync(join(__dirname, '../migrations/017-saga-start.sql'), 'utf8'));
   return pool;
 }
 

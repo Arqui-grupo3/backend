@@ -353,7 +353,8 @@ export class SagaStack extends Stack {
     });
     const callbackPolicy = new iam.PolicyStatement({
       actions: ['states:SendTaskSuccess', 'states:SendTaskFailure'],
-      resources: [stateMachineArn]
+      // AWS no admite permisos a nivel de recurso en SendTask*: exigen Resource "*".
+      resources: ['*']
     });
     this.proponerFn.addToRolePolicy(callbackPolicy);
     this.esperarCierreFn.addToRolePolicy(callbackPolicy);
@@ -375,9 +376,14 @@ export class SagaStack extends Stack {
           resources: [this.taskTokensTable.tableArn]
         }),
         new iam.PolicyStatement({
+          sid: 'StepFunctionsStartExecution',
+          actions: ['states:StartExecution'],
+          resources: [stateMachineArn, buyerStateMachineArn]
+        }),
+        new iam.PolicyStatement({
           sid: 'StepFunctionsTaskCallbacks',
           actions: ['states:SendTaskSuccess', 'states:SendTaskFailure'],
-          resources: [stateMachineArn, buyerStateMachineArn]
+          resources: ['*']
         })
       ]
     });

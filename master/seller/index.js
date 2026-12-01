@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const outbox = require('../outbox');
+const config = require('../config');
 
 const CONNECTOR_URL = process.env.CONNECTOR_URL || 'http://connector:3001';
 const OWN_CITY = process.env.CITY_ID || 'REE';
@@ -418,6 +419,15 @@ async function processIncomingBid(pool, bidEvent, {
     }
   }
 
+  // Modo saga (E3, 2.2): flag congelado del ciclo + máquina configurada + relay del outbox encendido.
+  // Se resuelve antes de abrir la tx para no alargar el lock de la oferta.
+  const sagaArn = process.env.SELLER_SAGA_STATE_MACHINE_ARN;
+  let sagaMode = false;
+  if (sagaArn && process.env.OUTBOX_RELAY_ENABLED === 'true') {
+    const cycleConfig = await config.getForCycle(pool, cycleId).catch(() => null);
+    sagaMode = cycleConfig?.sagaEnabled === true;
+  }
+
   const client = await pool.connect();
   let decision = null;
 
@@ -529,11 +539,36 @@ async function processIncomingBid(pool, bidEvent, {
     if (quantity <= available) {
       const swapIdpk = randomUUID();
       await client.query(
-        `INSERT INTO seller_bids (idpk, offer_id, cycle_id, buyer_city_id, buyer_user_id, requested_quantity, price_per_energy, status, swap_idpk, raw_payload)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'reserved', $8, $9)`,
-        [idpk, offerId, cycleId, buyerCityId, bidEvent.userId || null, quantity, round2(pricePerEnergy), swapIdpk, JSON.stringify(bidEvent)]
+        `INSERT INTO seller_bids (idpk, offer_id, cycle_id, buyer_city_id, buyer_user_id, requested_quantity, price_per_energy, status, swap_idpk, raw_payload, via_saga)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'reserved', $8, $9, $10)`,
+        [idpk, offerId, cycleId, buyerCityId, bidEvent.userId || null, quantity, round2(pricePerEnergy), swapIdpk, JSON.stringify(bidEvent), sagaMode]
       );
       await enqueueOfferUpdated(client, offerId, new Date(now()));
+      if (sagaMode) {
+        // Misma tx que la reserva: o quedan ambas o ninguna. name de la ejecución = idpk del bid.
+        await outbox.enqueue(client, {
+          kind: 'start-execution',
+          idpk,
+          cycleId,
+          stateMachineArn: sagaArn,
+          deadlineAt: closesAt || undefined,
+          now: new Date(now()),
+          input: {
+            idpk,
+            swapIdpk,
+            cancelIdpk: randomUUID(),
+            cycleId,
+            offerId,
+            buyerCityId,
+            bidMsgId: bidEvent.msgId,
+            quantity,
+            pricePerEnergy: round2(pricePerEnergy),
+            expiresAt: new Date(expiresAtMs).toISOString(),
+            closesAt: closesAt ? closesAt.toISOString() : undefined,
+            startedAt: new Date(now()).toISOString()
+          }
+        });
+      }
       await client.query('COMMIT');
 
       decision = {
@@ -545,7 +580,8 @@ async function processIncomingBid(pool, bidEvent, {
         available: available - quantity,
         offerId,
         buyerCityId,
-        expiresAt: new Date(expiresAtMs).toISOString()
+        expiresAt: new Date(expiresAtMs).toISOString(),
+        viaSaga: sagaMode
       };
     } else {
       // Stock insuficiente: rechazar con QUANTITY_UNAVAILABLE e informar remanente
@@ -574,7 +610,7 @@ async function processIncomingBid(pool, bidEvent, {
   }
 
   // 5. Fuera de la transacción y del lock: si fue aceptado y contamos con cliente de wallet, proponemos el swap
-  if (decision && decision.accepted && walletClient && typeof walletClient.proposeSwap === 'function') {
+  if (decision && decision.accepted && !decision.viaSaga && walletClient && typeof walletClient.proposeSwap === 'function') {
     try {
       const swapResult = await walletClient.proposeSwap({
         give: { asset: 'KWH', amount: decision.quantity },
@@ -652,13 +688,14 @@ async function handleSwapProposed(pool, eventOrOpts, { connectorUrl = CONNECTOR_
        AND status IN ('reserved', 'proposed')
      RETURNING idpk, offer_id AS "offerId", cycle_id AS "cycleId", buyer_city_id AS "buyerCityId",
                requested_quantity AS "quantity", requested_quantity AS "requestedQuantity",
-               price_per_energy::float8 AS "pricePerEnergy", status, swap_id AS "swapId", raw_payload AS "rawPayload"`,
+               price_per_energy::float8 AS "pricePerEnergy", status, swap_id AS "swapId", raw_payload AS "rawPayload", via_saga AS "viaSaga"`,
     [swapIdpk || null, swapId || null]
   );
   const bid = rows[0];
   if (!bid) return null;
 
-  if (token) {
+  // Con saga, el estado Avisar publica bid-accepted: aquí no se duplica.
+  if (token && !bid.viaSaga) {
     const bidMsgId = bid.rawPayload?.msgId;
     if (bidMsgId) {
       const envelope = {
