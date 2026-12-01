@@ -5,6 +5,7 @@ const { Pool } = require('pg');
 const { migrate, recordEvent, getCycleState } = require('../ledger');
 const { createProposal, getNegotiations, runOnce, startWorker } = require('../negotiations');
 const reports = require('../reports');
+const outbox = require('../outbox');
 
 if (!process.env.TEST_DATABASE_URL) throw Error('Define TEST_DATABASE_URL de pruebas');
 
@@ -276,7 +277,8 @@ test('desbloqueo de negotiation-report cuando las negociaciones estan liquidadas
   // Ahora la negociacion esta 'paid'. El negotiation-report del ciclo NO debe quedar bloqueado
   const publishedReports = [];
   const reportOpens = at(15 * 60000);
-  const ranReport = await reports.runOnce(pool, async (e) => { publishedReports.push(e); }, reportOpens);
+  const ranReport = await reports.runOnce(pool, reportOpens);
+  await outbox.runOnce(pool, { amqp: async (row) => { publishedReports.push(row.payload); } }, { now: () => reportOpens });
   assert.equal(ranReport, true);
   assert.equal(publishedReports.length, 1);
   // Initial energy (200) + take (50) = 250

@@ -19,7 +19,7 @@ async function fixture(t) {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
     await admin.end();
   });
-  for (const name of ['008-seller.sql', '009-seller-market-rules.sql', '010-strategy-config.sql', '013-seller-price-decay.sql']) {
+  for (const name of ['008-seller.sql', '009-seller-market-rules.sql', '010-strategy-config.sql', '013-seller-price-decay.sql', '016-outbox.sql', '017-saga-start.sql']) {
     await pool.query(readFileSync(join(__dirname, '../migrations', name), 'utf8'));
   }
   return pool;
@@ -33,6 +33,8 @@ function recorder() {
   };
   return { sent, fetchFn };
 }
+
+const queued = async (pool) => (await pool.query('SELECT payload FROM outbox ORDER BY seq')).rows.map((row) => row.payload);
 
 test('config: validatePatch acepta cambios válidos y rechaza el resto', () => {
   assert.deepEqual(config.validatePatch({ priceFactor: 0.8, maxQuantity: null }).patch, { priceFactor: 0.8, maxQuantity: null });
@@ -99,13 +101,12 @@ test('config: precio, cantidad y span quedan congelados por ciclo; el interrupto
 
 test('config: la oferta usa el factor de precio y el tope de cantidad del ciclo', { skip: !hasDb }, async (t) => {
   const pool = await fixture(t);
-  const { sent, fetchFn } = recorder();
-  const base = { sellable: 200, generationCost: 10, imbalancePrice: 100, connectorUrl: 'http://connector', fetchFn };
+  const base = { sellable: 200, generationCost: 10, imbalancePrice: 100 };
 
   const a = await publishSellerOffer(pool, { ...base, cycleId: 'cycle-1', priceFactor: 0.5, maxQuantity: 80 });
   assert.equal(a.quantity, 80);
   assert.equal(a.pricePerEnergy, 50);
-  assert.equal(sent[0].data.quantity, 80);
+  assert.equal((await queued(pool))[0].data.quantity, 80);
   assert.equal((await getSellerOffer(pool, a.offerId)).totalQuantity, 80);
 
   const b = await publishSellerOffer(pool, { ...base, cycleId: 'cycle-2', priceFactor: 0.05, maxQuantity: null });
@@ -119,13 +120,15 @@ test('config: al apagar el mercado se retira la oferta y los bids nuevos se rech
   const pool = await fixture(t);
   const { sent, fetchFn } = recorder();
   const offer = await publishSellerOffer(pool, {
-    cycleId: 'cycle-1', sellable: 100, generationCost: 10, imbalancePrice: 100, connectorUrl: 'http://connector', fetchFn
+    cycleId: 'cycle-1', sellable: 100, generationCost: 10, imbalancePrice: 100
   });
 
-  const withdrawn = await withdrawActiveOffers(pool, { connectorUrl: 'http://connector', fetchFn });
+  const withdrawn = await withdrawActiveOffers(pool);
   assert.deepEqual(withdrawn.map((o) => o.offerId), [offer.offerId]);
-  assert.deepEqual(sent.at(-1), { type: 'offer-withdrawn', cycleId: 'cycle-1', data: { offerId: offer.offerId } });
-  assert.deepEqual(await withdrawActiveOffers(pool, { connectorUrl: 'http://connector', fetchFn }), [], 'repetir no publica de nuevo');
+  const last = (await queued(pool)).at(-1);
+  assert.deepEqual({ type: last.type, cycleId: last.cycleId, data: last.data }, { type: 'offer-withdrawn', cycleId: 'cycle-1', data: { offerId: offer.offerId } });
+  assert.deepEqual(await withdrawActiveOffers(pool), [], 'repetir no publica de nuevo');
+  assert.equal((await queued(pool)).length, 2);
 
   const decision = await processIncomingBid(pool, {
     idpk: randomUUID(), msgId: randomUUID(), type: 'bid', cycleId: 'cycle-1', cityId: 'MET', userId: 'city.MET',

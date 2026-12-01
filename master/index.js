@@ -1,5 +1,8 @@
 require('dotenv').config();
 require('newrelic');
+// Logs con cycleId, idpk y swapId del mensaje en curso (RNF01). Va antes que el resto.
+const log = require('./log');
+log.install({ component: 'master' });
 const express = require('express');
 const { createPublicKey, randomUUID, verify } = require('crypto');
 const { Pool } = require('pg');
@@ -15,15 +18,23 @@ const experiment = require('./experiment');
 const reconciliation = require('./reconciliation');
 const admin = require('./admin');
 const cycles = require('./cycles');
+const sagas = require('./sagas');
+const outbox = require('./outbox');
+const { SFNClient } = require('@aws-sdk/client-sfn');
 const { createWalletClient } = require('./wallet');
 
 const REPORTS_ENABLED = process.env.REPORTS_ENABLED !== 'false';
+const sagaResumer = sagas.createSagaResumer({
+  tableName: process.env.TASK_TOKENS_TABLE_NAME,
+  region: process.env.AWS_REGION
+});
 
 let wallet = null;
 let walletWorker;
 let buyerWorker;
 let reportWorker;
 let negotiationWorker;
+let outboxRelay;
 
 const PORT = process.env.PORT || 3000;
 const AUTH_REQUIRED = process.env.AUTH_REQUIRED === 'true';
@@ -36,7 +47,13 @@ const MAX_PAGE_LIMIT = 100;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf.toString('utf8');
+  }
+}));
+app.use(log.middleware);
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', CORS_ORIGIN);
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -348,6 +365,11 @@ app.post('/events', async (req, res) => {
           connectorUrl: CONNECTOR_URL
         }).catch((err) => console.error('[seller] Error publicando oferta tras status-statement:', err.message));
       }
+    }
+
+    if (sagas.WALLET_RESUME_EVENTS.has(type)) {
+      await sagaResumer.resumeFromWalletEvent(body)
+        .catch((e) => console.error('[sagas] Error reanudando saga desde evento wallet:', e.message));
     }
 
     if (type === 'swap-proposed') {
@@ -818,6 +840,32 @@ app.get('/connectivity', authenticate, async (req, res) => {
   }
 });
 
+app.post('/internal/sagas/:idpk/resultado', async (req, res) => {
+  const idpk = req.params.idpk;
+  const check = sagas.verifySagaHmac({
+    secret: process.env.INTERNAL_SAGA_HMAC_SECRET || '',
+    timestampHeader: req.get('x-saga-timestamp'),
+    signatureHeader: req.get('x-saga-signature'),
+    idpk,
+    rawBody: req.rawBody ?? JSON.stringify(req.body || {})
+  });
+  if (!check.ok) {
+    return res.status(401).json({ error: check.error });
+  }
+  try {
+    const result = await sagas.recordSagaResult(pool, {
+      idpk,
+      body: req.body || {},
+      connectorUrl: CONNECTOR_URL
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    if (err.statusCode === 422) return res.status(422).json({ error: err.message });
+    console.error('[sagas] Error registrando resultado de saga:', err.message);
+    res.status(500).json({ error: 'Error interno al registrar resultado de saga' });
+  }
+});
+
 app.get('/negotiations', authenticate, async (req, res) => {
   try {
     const data = await negotiations.getNegotiations(pool, {
@@ -832,15 +880,7 @@ app.get('/negotiations', authenticate, async (req, res) => {
 });
 
 initDb().then(() => {
-  reportWorker = reports.startWorker(pool, async envelope => {
-    const response = await fetch(`${CONNECTOR_URL}/publish`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(envelope), signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) throw new Error(`Publicacion de reporte: HTTP ${response.status}`);
-    const published = await response.json();
-    if (published.msgId !== envelope.msgId || published.idpk !== envelope.idpk) throw new Error('Connector no preservo IDs del reporte');
-  }, { enabled: REPORTS_ENABLED });
+  reportWorker = reports.startWorker(pool, { enabled: REPORTS_ENABLED });
 
   negotiationWorker = negotiations.startWorker(pool, async envelope => {
     const response = await fetch(`${CONNECTOR_URL}/publish`, {
@@ -851,6 +891,10 @@ initDb().then(() => {
     const published = await response.json();
     if (published.msgId !== envelope.msgId || published.idpk !== envelope.idpk) throw new Error('Connector no preservo IDs de la negociacion');
   }, { enabled: true });
+  outboxRelay = outbox.startRelay(pool, {
+    amqp: outbox.connectorHandler(CONNECTOR_URL),
+    'start-execution': outbox.startExecutionHandler(new SFNClient({}))
+  }, { enabled: process.env.OUTBOX_RELAY_ENABLED === 'true' });
      if (process.env.WALLET_BASE_URL && process.env.WALLET_API_KEY) {
      wallet = createWalletClient({ pool, baseUrl: process.env.WALLET_BASE_URL, apiKey: process.env.WALLET_API_KEY });
      walletWorker = wallet.startRetryWorker();

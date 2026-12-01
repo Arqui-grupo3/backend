@@ -8,6 +8,7 @@ const { join } = require('node:path');
 const { rankOffers } = require('../market/selection');
 const { effectsFor } = require('../effects');
 const seller = require('../seller');
+const outbox = require('../outbox');
 const { validateContent } = require('../../connector/content-validation');
 
 const fx = require(join(__dirname, '../../contracts/central-real.json'));
@@ -95,12 +96,20 @@ test('contrato: el swap-proposed real trae lo que el vendedor reenvía en bid-ac
 });
 
 // Lo que mandamos: tiene que pasar las mismas reglas que aplicaría quien lo recibe.
-test('contrato: offer-updated y offer-withdrawn que publicamos cumplen el protocolo', async () => {
-  const fetchFn = fakeFetch();
-  await seller.publishOfferUpdated({ offerId: 'REE-cycle-1-offer', cycleId: 'cycle-1', remaining: 100, pricePerEnergy: 123.45, connectorUrl: 'http://c', fetchFn });
-  await seller.publishOfferWithdrawn({ offerId: 'REE-cycle-1-offer', cycleId: 'cycle-1', connectorUrl: 'http://c', fetchFn });
-  for (const envelope of fetchFn.sent) {
-    assert.equal(validateContent({ ...envelope, cityId: 'REE' }), null, `${envelope.type}: ${JSON.stringify(validateContent(envelope))}`);
+test('contrato: offer, offer-updated, offer-withdrawn y negotiation-report del outbox cumplen el protocolo', async () => {
+  const rows = [];
+  const client = { query: async (sql, params) => {
+    if (sql.startsWith('INSERT INTO outbox')) { rows.push(params[4]); return { rows: [{ seq: rows.length }] }; }
+    return { rows: [] };
+  } };
+  await outbox.enqueue(client, { type: 'offer', cycleId: 'cycle-1', data: { offerId: 'REE-cycle-1-offer', quantity: 100, pricePerEnergy: 123.45 } });
+  await outbox.enqueue(client, { type: 'offer-updated', cycleId: 'cycle-1', data: { offerId: 'REE-cycle-1-offer', remaining: 100, pricePerEnergy: 123.45 } });
+  await outbox.enqueue(client, { type: 'offer-withdrawn', cycleId: 'cycle-1', data: { offerId: 'REE-cycle-1-offer' } });
+  await outbox.enqueue(client, { type: 'negotiation-report', cycleId: 'cycle-1', data: { budgetBalance: 440, energyBalance: 10 } });
+  assert.equal(rows.length, 4);
+  for (const envelope of rows) {
+    const published = { ...envelope, cityId: 'REE' };
+    assert.equal(validateContent(published), null, `${envelope.type}: ${JSON.stringify(validateContent(published))}`);
   }
 });
 

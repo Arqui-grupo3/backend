@@ -9,14 +9,15 @@ const FIELDS = {
   priceFactor: 'price_factor',
   maxQuantity: 'max_quantity',
   spanSeconds: 'span_seconds',
-  priceDecayMinutes: 'price_decay_minutes'
+  priceDecayMinutes: 'price_decay_minutes',
+  sagaEnabled: 'saga_enabled'
 };
 
 function columns(t = '') {
   const p = t ? `${t}.` : '';
   return `${p}version, ${p}market_enabled AS "marketEnabled", ${p}price_factor::float8 AS "priceFactor",
   ${p}max_quantity AS "maxQuantity", ${p}span_seconds AS "spanSeconds",
-  ${p}price_decay_minutes AS "priceDecayMinutes", ${p}updated_by AS "updatedBy",
+  ${p}price_decay_minutes AS "priceDecayMinutes", ${p}saga_enabled AS "sagaEnabled", ${p}updated_by AS "updatedBy",
   ${p}note, ${p}created_at AS "createdAt"`;
 }
 const SELECT = columns();
@@ -57,8 +58,12 @@ function validatePatch(body) {
     if (!Number.isInteger(v) || v < 0 || v > 8) fail('priceDecayMinutes debe ser un entero entre 0 (precio fijo) y 8');
     patch.priceDecayMinutes = v;
   }
+  if ('sagaEnabled' in body) {
+    if (typeof body.sagaEnabled !== 'boolean') fail('sagaEnabled debe ser true o false');
+    patch.sagaEnabled = body.sagaEnabled;
+  }
   if ('note' in body && body.note !== null && typeof body.note !== 'string') fail('note debe ser texto');
-  if (!Object.keys(patch).length) fail('No hay cambios: envía al menos uno de marketEnabled, priceFactor, maxQuantity, spanSeconds o priceDecayMinutes');
+  if (!Object.keys(patch).length) fail('No hay cambios: envía al menos uno de marketEnabled, priceFactor, maxQuantity, spanSeconds, priceDecayMinutes o sagaEnabled');
   return { patch, note: typeof body.note === 'string' ? body.note.slice(0, 500) : null };
 }
 
@@ -83,9 +88,9 @@ async function updateConfig(pool, body, { updatedBy = null } = {}) {
     const current = (await client.query(`SELECT ${SELECT} FROM strategy_config ORDER BY version DESC LIMIT 1`)).rows[0];
     const next = { ...current, ...patch };
     const res = await client.query(
-      `INSERT INTO strategy_config (market_enabled, price_factor, max_quantity, span_seconds, price_decay_minutes, updated_by, note)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${SELECT}`,
-      [next.marketEnabled, next.priceFactor, next.maxQuantity, next.spanSeconds, next.priceDecayMinutes, updatedBy, note]
+      `INSERT INTO strategy_config (market_enabled, price_factor, max_quantity, span_seconds, price_decay_minutes, saga_enabled, updated_by, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${SELECT}`,
+      [next.marketEnabled, next.priceFactor, next.maxQuantity, next.spanSeconds, next.priceDecayMinutes, next.sagaEnabled, updatedBy, note]
     );
     await client.query('COMMIT');
     return { previous: current, current: res.rows[0] };

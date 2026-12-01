@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const { getCycleState } = require('../ledger');
+const outbox = require('../outbox');
 const MAX_ATTEMPTS = 4;
 const RESPONSE_TIMEOUT = 30_000;
 const WINDOW = 5 * 60_000;
@@ -63,13 +64,15 @@ async function claim(pool, now) {
   return transaction(pool, async client => {
     await client.query(`UPDATE report_jobs SET status='expired',last_error='Window closed',updated_at=$1
       WHERE status IN ('pending','sending','sent') AND closes_at <= $1`,[now]);
-    const result = await client.query(`SELECT * FROM report_jobs
+    const result = await client.query(`SELECT * FROM report_jobs j
       WHERE status IN ('pending','sending','sent') AND due_at <= $1 AND closes_at > $1
-      ORDER BY due_at,cycle_id LIMIT 1 FOR UPDATE`,[now]);
-    const job = result.rows[0]; if (!job) return null;
+        AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.msg_id = j.last_msg_id
+          AND (o.status = 'pending' OR (j.status = 'sent' AND o.published_at > $1::timestamptz - $2 * interval '1 millisecond')))
+      ORDER BY due_at,cycle_id LIMIT 1 FOR UPDATE OF j`,[now,RESPONSE_TIMEOUT]);
+    const job = result.rows[0]; if (!job) return false;
     if (job.attempts >= MAX_ATTEMPTS) {
       await client.query("UPDATE report_jobs SET status='failed',last_error='Retry limit reached',updated_at=$2 WHERE cycle_id=$1",[job.cycle_id,now]);
-      return null;
+      return false;
     }
     if (!job.payload) {
       const state = await getCycleState(client,job.cycle_id);
@@ -90,59 +93,36 @@ async function claim(pool, now) {
       if (!state?.initialized || unsupported.rowCount) {
         await client.query("UPDATE report_jobs SET status='blocked',last_error=$2,updated_at=$3 WHERE cycle_id=$1",
           [job.cycle_id,unsupported.rowCount ? 'Voluntary negotiations not accounted for' : 'Missing status-statement',now]);
-        return null;
+        return false;
       }
       const latest = (await client.query('SELECT budget_balance,last_operation_seq FROM cycle_state ORDER BY last_operation_seq DESC LIMIT 1')).rows[0];
       const budgetBalance = Number(latest.budget_balance), energyBalance = Number(state.energyBalance);
       if (![budgetBalance,energyBalance].every(n=>Number.isFinite(n) && Math.abs(n)<=Number.MAX_SAFE_INTEGER)) {
         await client.query("UPDATE report_jobs SET status='blocked',last_error='Balance outside JSON numeric range' WHERE cycle_id=$1",[job.cycle_id]);
-        return null;
+        return false;
       }
       job.payload = {budgetBalance,energyBalance}; job.snapshot_seq = latest.last_operation_seq;
     }
-    const envelope = {idpk:job.idpk,msgId:randomUUID(),type:'negotiation-report',timestamp:now.toISOString(),cityId:'REE',cycleId:job.cycle_id,data:job.payload};
+    const queued = await outbox.enqueue(client, {
+      idpk: job.idpk, type: 'negotiation-report', cycleId: job.cycle_id, data: job.payload,
+      aggregateKey: `report:${job.cycle_id}`, deadlineAt: job.closes_at, priority: 0, now
+    });
     await client.query(`INSERT INTO report_attempts(msg_id,cycle_id,attempt,envelope,snapshot_seq,scheduled_at,started_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7)`,[envelope.msgId,job.cycle_id,job.attempts+1,envelope,job.snapshot_seq,job.due_at,now]);
-    await client.query(`UPDATE report_jobs SET status='sending',attempts=attempts+1,last_msg_id=$2,
+      VALUES ($1,$2,$3,$4,$5,$6,$7)`,[queued.msgId,job.cycle_id,job.attempts+1,queued.payload,job.snapshot_seq,job.due_at,now]);
+    await client.query(`UPDATE report_jobs SET status='sent',attempts=attempts+1,last_msg_id=$2,
       payload=$3,snapshot_seq=$4,due_at=$5,updated_at=$6 WHERE cycle_id=$1`,
-      [job.cycle_id,envelope.msgId,job.payload,job.snapshot_seq,new Date(+now+RESPONSE_TIMEOUT),now]);
-    return { envelope, closesAt: job.closes_at };
+      [job.cycle_id,queued.msgId,job.payload,job.snapshot_seq,new Date(+now+RESPONSE_TIMEOUT),now]);
+    return true;
   });
 }
 
-async function runOnce(pool, publish, now = new Date()) {
-  const began = Date.now();
-  const claimed = await claim(pool,now);
-  if (!claimed) return false;
-  const { envelope, closesAt } = claimed;
-  // Recheck after DB work: a lock wait may have crossed the deadline.
-  if (+now + Date.now() - began >= +closesAt) {
-    await transaction(pool, client => client.query(
-      "UPDATE report_jobs SET status='expired',last_error='Window closed before publication' WHERE cycle_id=$1 AND last_msg_id=$2 AND status='sending'",
-      [envelope.cycleId,envelope.msgId]));
-    return false;
-  }
-  try {
-    // The publisher must honor the persisted msgId; responses can arrive now.
-    await publish(envelope);
-    await transaction(pool, async client => {
-      await client.query('UPDATE report_attempts SET published_at=now() WHERE msg_id=$1',[envelope.msgId]);
-      await client.query(`UPDATE report_jobs SET status='sent',updated_at=now()
-        WHERE cycle_id=$1 AND last_msg_id=$2 AND status='sending'`,[envelope.cycleId,envelope.msgId]);
-    });
-  } catch (err) {
-    await transaction(pool, async client => {
-      await client.query('UPDATE report_attempts SET publish_error=$2 WHERE msg_id=$1',[envelope.msgId,String(err.message).slice(0,1000)]);
-      await client.query(`UPDATE report_jobs SET status='pending',last_error=$3,updated_at=now()
-        WHERE cycle_id=$1 AND last_msg_id=$2 AND status='sending'`,[envelope.cycleId,envelope.msgId,String(err.message).slice(0,1000)]);
-    });
-  }
-  return true;
+async function runOnce(pool, now = new Date()) {
+  return claim(pool, now);
 }
 
 // A deadline timer, not a fixed 5-second polling delay. Reconcile each second
 // for new jobs created by another instance; local events wake immediately.
-function startWorker(pool,publish,{enabled=false,clock=()=>Date.now(),setTimer=setTimeout,clearTimer=clearTimeout}={}) {
+function startWorker(pool,{enabled=false,clock=()=>Date.now(),setTimer=setTimeout,clearTimer=clearTimeout}={}) {
   let timer, running=false, stopped=false, wakePending=false;
   const health={enabled,startedAt:new Date(clock()).toISOString(),lastTick:null,lastError:null};
   const schedule=delay=>{clearTimer(timer);timer=setTimer(tick,Math.max(0,delay));timer?.unref?.();};
@@ -151,7 +131,7 @@ function startWorker(pool,publish,{enabled=false,clock=()=>Date.now(),setTimer=s
     if(running){wakePending=true;return;}
     running=true; wakePending=false; let delay=1000;
     try {
-      for(let i=0;i<20;i++){if(!await runOnce(pool,publish,new Date(clock())))break;}
+      for(let i=0;i<20;i++){if(!await runOnce(pool,new Date(clock())))break;}
       health.lastTick=new Date(clock()).toISOString(); health.lastError=null;
       const result=await pool.query("SELECT MIN(LEAST(due_at,closes_at)) AS deadline FROM report_jobs WHERE status IN ('pending','sending','sent')");
       const next=result.rows[0].deadline;
@@ -165,7 +145,8 @@ function startWorker(pool,publish,{enabled=false,clock=()=>Date.now(),setTimer=s
 async function getReport(pool,cycleId) {
   const result=await pool.query('SELECT * FROM report_jobs WHERE cycle_id=$1',[cycleId]);
   if(!result.rowCount)return null;
-  const attempts=await pool.query('SELECT * FROM report_attempts WHERE cycle_id=$1 ORDER BY attempt',[cycleId]);
+  const attempts=await pool.query(`SELECT a.*,o.status AS outbox_status,o.published_at AS outbox_published_at
+    FROM report_attempts a LEFT JOIN outbox o ON o.msg_id=a.msg_id WHERE a.cycle_id=$1 ORDER BY a.attempt`,[cycleId]);
   return {...result.rows[0],attempts:attempts.rows,attemptCount:result.rows[0].attempts};
 }
 module.exports={onEvent,runOnce,startWorker,getReport};

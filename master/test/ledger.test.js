@@ -170,7 +170,7 @@ test('API + worker + publisher HTTP: opensAt sobrevive al reinicio y conserva id
   });
   connector.listen(0,'127.0.0.1');await once(connector,'listening');
   t.after(()=>new Promise(resolve=>connector.close(resolve)));
-  const env={REPORTS_ENABLED:'true',LEDGER_BASELINE_CONFIRMED:'true',CONNECTOR_URL:`http://127.0.0.1:${connector.address().port}`};
+  const env={REPORTS_ENABLED:'true',OUTBOX_RELAY_ENABLED:'true',LEDGER_BASELINE_CONFIRMED:'true',CONNECTOR_URL:`http://127.0.0.1:${connector.address().port}`};
   // Remove the deliberately unsupported fixture; it is not part of the ledger.
   await pool.query("DELETE FROM events WHERE type='give'");
   await stopServer();await startServer(env);
@@ -181,7 +181,7 @@ test('API + worker + publisher HTTP: opensAt sobrevive al reinicio y conserva id
     for(let i=0;i<100;i++){if(await condition())return;await new Promise(r=>setTimeout(r,30));}
     assert.fail('No progreso del reporte: '+logs);
   }
-  await until(async()=>{const r=await fetch(base+'/cycles/http-report/report');return (await r.json()).status==='pending' && outgoing.length===1;});
+  await until(async()=>{const r=await (await fetch(base+'/cycles/http-report/report')).json();return r.status==='pending' && outgoing.length===1 && r.attempts[0].outbox_status==='published';});
   assert.equal(outgoing.length,1);
   await stopServer();await startServer(env);
   await until(async()=>{const r=await fetch(base+'/cycles/http-report/report');return (await r.json()).status==='acknowledged';});
