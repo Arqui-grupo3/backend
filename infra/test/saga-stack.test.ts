@@ -9,10 +9,13 @@ const base = new BaseStack(app, 'TestBase', { env });
 const saga = new SagaStack(app, 'TestSaga', { env, base });
 const template = Template.fromStack(saga);
 
-function extractDefinitionString(): string {
+function extractDefinitionString(machineName = 'EnergyShark-SellerSwapSaga'): string {
   const machines = template.findResources('AWS::StepFunctions::StateMachine');
-  const first = Object.values(machines)[0] as any;
-  const def = first.Properties.DefinitionString;
+  const selected = Object.values(machines).find(
+    (resource: any) => resource.Properties?.StateMachineName === machineName
+  ) as any;
+  if (!selected) throw new Error(`No se encontro la maquina ${machineName}`);
+  const def = selected.Properties.DefinitionString;
   if (typeof def === 'string') return def;
   if (def && Array.isArray(def['Fn::Join']?.[1])) {
     return def['Fn::Join'][1].map((part: unknown) => (typeof part === 'string' ? part : JSON.stringify(part))).join('');
@@ -21,7 +24,7 @@ function extractDefinitionString(): string {
 }
 
 test('crea la maquina Step Functions STANDARD del vendedor con los 8 estados de ADR 0007', () => {
-  template.resourceCountIs('AWS::StepFunctions::StateMachine', 1);
+  template.resourceCountIs('AWS::StepFunctions::StateMachine', 2);
   template.hasResourceProperties('AWS::StepFunctions::StateMachine', {
     StateMachineName: 'EnergyShark-SellerSwapSaga',
     StateMachineType: 'STANDARD'

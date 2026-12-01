@@ -39,7 +39,7 @@ export interface TaskTokenRecord {
   key: string;
   keyType: 'idpk' | 'swapId';
   taskToken: string;
-  state: 'Proponer' | 'EsperarCierre';
+  state: 'Proponer' | 'EsperarCierre' | 'Aceptar';
   idpk: string;
   cycleId: string;
   swapId?: string | null;
