@@ -273,6 +273,55 @@ test('startLagReporter informa el error y sigue vivo si la consulta falla', asyn
   assert.match(errors[0], /outbox/);
 });
 
+const DAY = 24 * 60 * 60_000;
+
+async function insertAged(pool, status, ageDays) {
+  const { seq } = await inTransaction(pool, (client) => outbox.enqueue(client, offerMessage({ aggregateKey: randomUUID() })));
+  await pool.query('UPDATE outbox SET status = $2, published_at = $3 WHERE seq = $1', [seq, status, new Date(+start - ageDays * DAY)]);
+  return String(seq);
+}
+
+test('pruneOutbox borra solo las published de más de 14 días', async (t) => {
+  const pool = await fixture(t);
+  const old = await insertAged(pool, 'published', 15);
+  const recent = await insertAged(pool, 'published', 13);
+  const pending = await insertAged(pool, 'pending', 30);
+  const failed = await insertAged(pool, 'failed', 30);
+  const expired = await insertAged(pool, 'expired', 30);
+  assert.equal(await outbox.pruneOutbox(pool, start), 1);
+  const ids = (await rowsOf(pool)).map((r) => String(r.seq)).sort();
+  assert.deepEqual(ids, [recent, pending, failed, expired].sort());
+  assert.ok(!ids.includes(old));
+});
+
+test('startOutboxPruner poda al arrancar y stop detiene el intervalo', async (t) => {
+  const pool = await fixture(t);
+  await insertAged(pool, 'published', 15);
+  const pruner = outbox.startOutboxPruner(pool, { intervalMs: 20, now: clock(0), onError: assert.fail });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await rowsOf(pool)).length, 0);
+  pruner.stop();
+  await new Promise((r) => setTimeout(r, 50));
+  await insertAged(pool, 'published', 15);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await rowsOf(pool)).length, 1);
+});
+
+test('startOutboxPruner informa el error si la consulta falla', async (t) => {
+  const pool = await fixture(t);
+  const errors = [];
+  let resolveError;
+  const failed = new Promise((r) => { resolveError = r; });
+  await pool.query('DROP TABLE outbox');
+  const pruner = outbox.startOutboxPruner(pool, {
+    intervalMs: 60_000,
+    onError: (err) => { errors.push(err.message); resolveError(); }
+  });
+  await failed;
+  pruner.stop();
+  assert.match(errors[0], /outbox/);
+});
+
 test('el relay despierta con NOTIFY al hacer commit y se detiene limpio', async (t) => {
   const pool = await fixture(t);
   const published = [];

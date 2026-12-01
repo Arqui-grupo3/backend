@@ -16,6 +16,7 @@ const {
 const MAX_REPLAY_WINDOW_SEC = 300;
 const VALID_OUTCOMES = new Set(['settled', 'compensated', 'rejected']);
 const VALID_ROLES = new Set(['seller', 'buyer']);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function signSagaPayload(secret, timestampSec, idpk, rawBody) {
   return createHmac('sha256', secret)
@@ -108,6 +109,7 @@ async function recordSagaResult(pool, {
   );
 
   let sellerAction = null;
+  let buyerAction = null;
   if (role === 'seller') {
     if (outcome === 'settled' && (swapId || swapIdpk)) {
       sellerAction = await seller.handleSwapSettled(pool, { swapId, swapIdpk });
@@ -130,11 +132,35 @@ async function recordSagaResult(pool, {
         );
       }
     }
+  } else if (role === 'buyer' && UUID_PATTERN.test(idpk)) {
+    // Contrato terminal de la maquina del comprador (tarea 2.3): el estado de
+    // buyer_bids lo escribe unicamente recordSagaResult para bids de saga.
+    if (outcome === 'settled') {
+      const res = await pool.query(
+        `UPDATE buyer_bids
+         SET status = 'settled', swap_id = COALESCE($2, swap_id),
+             last_result = $3::jsonb, updated_at = now()
+         WHERE idpk = $1 AND status IN ('reserved', 'sent', 'accepted', 'settled')
+         RETURNING idpk`,
+        [idpk, swapId, JSON.stringify({ type: 'saga-result', role: 'buyer', outcome, swapId, reason })]
+      );
+      buyerAction = res.rows[0] || null;
+    } else {
+      const res = await pool.query(
+        `UPDATE buyer_bids
+         SET status = 'rejected', last_result = $2::jsonb, updated_at = now()
+         WHERE idpk = $1 AND status IN ('reserved', 'sent', 'accepted', 'rejected')
+         RETURNING idpk`,
+        [idpk, JSON.stringify({ type: 'saga-rejected', role: 'buyer', outcome, reason })]
+      );
+      buyerAction = res.rows[0] || null;
+    }
   }
 
   return {
     run: upsert.rows[0],
-    sellerAction: Boolean(sellerAction)
+    sellerAction: Boolean(sellerAction),
+    buyerAction: Boolean(buyerAction)
   };
 }
 
