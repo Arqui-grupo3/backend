@@ -18,12 +18,14 @@ export interface SagaStackProps extends StackProps {
 }
 
 const LAMBDAS_DIR = path.join(__dirname, '..', 'lambdas', 'seller');
+const BUYER_LAMBDAS_DIR = path.join(__dirname, '..', 'lambdas', 'buyer');
 
 export class SagaStack extends Stack {
   readonly internalHmacSecret: secretsmanager.Secret;
   readonly taskTokensTable: dynamodb.Table;
   readonly ec2SagaConsumerPolicy: iam.ManagedPolicy;
   readonly sellerStateMachine: sfn.StateMachine;
+  readonly buyerStateMachine: sfn.StateMachine;
   readonly reservarFn: NodejsFunction;
   readonly proponerFn: NodejsFunction;
   readonly avisarFn: NodejsFunction;
@@ -31,6 +33,11 @@ export class SagaStack extends Stack {
   readonly reconciliarFn: NodejsFunction;
   readonly cancelarFn: NodejsFunction;
   readonly resultadoFn: NodejsFunction;
+  readonly buyerVerificarFn: NodejsFunction;
+  readonly buyerRevisarPlazoFn: NodejsFunction;
+  readonly buyerAceptarFn: NodejsFunction;
+  readonly buyerReconciliarFn: NodejsFunction;
+  readonly buyerResultadoFn: NodejsFunction;
 
   constructor(scope: Construct, id: string, props: SagaStackProps) {
     super(scope, id, props);
@@ -146,6 +153,65 @@ export class SagaStack extends Stack {
       }
     });
     this.internalHmacSecret.grantRead(this.resultadoFn);
+
+    // --- Lambdas de la maquina del comprador (tarea 2.3) ---
+    // 1. Verificar (porta master/buyer/token.js; solo consulta el JWKS publico)
+    this.buyerVerificarFn = new NodejsFunction(this, 'BuyerVerificarFn', {
+      ...commonLambdaProps,
+      entry: path.join(BUYER_LAMBDAS_DIR, 'verificar.ts'),
+      description: 'Valida la firma y el contenido del swapToken del comprador (ADR 0007)',
+      environment: {
+        WALLET_BASE_URL: walletBaseUrl
+      }
+    });
+
+    // 2. RevisarPlazo (sin secretos: solo aritmetica de fechas)
+    this.buyerRevisarPlazoFn = new NodejsFunction(this, 'BuyerRevisarPlazoFn', {
+      ...commonLambdaProps,
+      entry: path.join(BUYER_LAMBDAS_DIR, 'revisar-plazo.ts'),
+      description: 'Exige 5 s mas la latencia esperada antes de min(expiresAt, closesAt)',
+      environment: {
+        WALLET_EXPECTED_LATENCY_MS: '2000'
+      }
+    });
+
+    // 3. Aceptar (lee walletApiKey; guarda taskToken bajo idpk:<acceptIdpk>; SendTaskSuccess en HTTP 200)
+    this.buyerAceptarFn = new NodejsFunction(this, 'BuyerAceptarFn', {
+      ...commonLambdaProps,
+      entry: path.join(BUYER_LAMBDAS_DIR, 'aceptar.ts'),
+      description: 'Guarda el taskToken del comprador y acepta el swap con Idempotency-Key',
+      environment: {
+        WALLET_BASE_URL: walletBaseUrl,
+        WALLET_API_KEY_ARN: props.base.walletApiKey.secretArn,
+        TASK_TOKENS_TABLE_NAME: this.taskTokensTable.tableName
+      }
+    });
+    props.base.walletApiKey.grantRead(this.buyerAceptarFn);
+    this.taskTokensTable.grant(this.buyerAceptarFn, 'dynamodb:PutItem', 'dynamodb:GetItem');
+
+    // 4. Reconciliar (lee walletApiKey unicamente)
+    this.buyerReconciliarFn = new NodejsFunction(this, 'BuyerReconciliarFn', {
+      ...commonLambdaProps,
+      entry: path.join(BUYER_LAMBDAS_DIR, 'reconciliar.ts'),
+      description: 'Consulta GET /swaps/{swapId} cuando la espera de Aceptar vence',
+      environment: {
+        WALLET_BASE_URL: walletBaseUrl,
+        WALLET_API_KEY_ARN: props.base.walletApiKey.secretArn
+      }
+    });
+    props.base.walletApiKey.grantRead(this.buyerReconciliarFn);
+
+    // 5. Resultado (notifica settled/rejected con role=buyer; lee internalHmacSecret unicamente)
+    this.buyerResultadoFn = new NodejsFunction(this, 'BuyerResultadoFn', {
+      ...commonLambdaProps,
+      entry: path.join(BUYER_LAMBDAS_DIR, 'resultado.ts'),
+      description: 'Notifica el resultado terminal de la saga del comprador a master con firma HMAC',
+      environment: {
+        MASTER_BASE_URL: masterBaseUrl,
+        INTERNAL_HMAC_SECRET_ARN: this.internalHmacSecret.secretArn
+      }
+    });
+    this.internalHmacSecret.grantRead(this.buyerResultadoFn);
 
     // Politica estandar de reintentos para errores transitorios de wallet (ADR 0007)
     const walletRetryProps: sfn.RetryProps = {
@@ -343,6 +409,135 @@ export class SagaStack extends Stack {
       tracingEnabled: true
     });
 
+    // --- Maquina de estados Standard del comprador (tarea 2.3 / ADR 0007) ---
+    // Verificar -> RevisarPlazo -> Aceptar (waitForTaskToken) -> Liquidado | Rechazado,
+    // con Reconciliar cuando la espera de Aceptar vence.
+    const buyerFinLiquidado = new sfn.Succeed(this, 'BuyerFinLiquidado');
+    const buyerFinRechazado = new sfn.Succeed(this, 'BuyerFinRechazado');
+
+    const buyerLiquidado = new tasks.LambdaInvoke(this, 'BuyerLiquidado', {
+      stateName: 'Liquidado',
+      lambdaFunction: this.buyerResultadoFn,
+      payload: sfn.TaskInput.fromObject({
+        outcome: 'settled',
+        executionName: sfn.JsonPath.executionName,
+        state: sfn.JsonPath.entirePayload
+      }),
+      payloadResponseOnly: true,
+      resultPath: '$.resultNotification',
+      taskTimeout: sfn.Timeout.duration(Duration.seconds(30))
+    });
+    buyerLiquidado.addRetry(masterRetryProps);
+    buyerLiquidado.next(buyerFinLiquidado);
+
+    const buyerRechazado = new tasks.LambdaInvoke(this, 'BuyerRechazado', {
+      stateName: 'Rechazado',
+      lambdaFunction: this.buyerResultadoFn,
+      payload: sfn.TaskInput.fromObject({
+        outcome: 'rejected',
+        executionName: sfn.JsonPath.executionName,
+        state: sfn.JsonPath.entirePayload
+      }),
+      payloadResponseOnly: true,
+      resultPath: '$.resultNotification',
+      taskTimeout: sfn.Timeout.duration(Duration.seconds(30))
+    });
+    buyerRechazado.addRetry(masterRetryProps);
+    buyerRechazado.next(buyerFinRechazado);
+
+    const buyerReconciliar = new tasks.LambdaInvoke(this, 'BuyerReconciliar', {
+      stateName: 'Reconciliar',
+      lambdaFunction: this.buyerReconciliarFn,
+      payload: sfn.TaskInput.fromObject({
+        executionName: sfn.JsonPath.executionName,
+        state: sfn.JsonPath.entirePayload
+      }),
+      payloadResponseOnly: true,
+      resultPath: '$.reconciliation',
+      taskTimeout: sfn.Timeout.duration(Duration.seconds(30))
+    });
+    buyerReconciliar.addRetry(walletRetryProps);
+    buyerReconciliar.addCatch(buyerRechazado, { errors: ['States.ALL'], resultPath: '$.error' });
+
+    const buyerEvaluarReconciliacion = new sfn.Choice(this, 'BuyerEvaluarReconciliacion')
+      .when(sfn.Condition.stringEquals('$.reconciliation.status', 'settled'), buyerLiquidado)
+      .otherwise(buyerRechazado);
+    buyerReconciliar.next(buyerEvaluarReconciliacion);
+
+    const buyerAceptar = new tasks.LambdaInvoke(this, 'BuyerAceptar', {
+      stateName: 'Aceptar',
+      lambdaFunction: this.buyerAceptarFn,
+      integrationPattern: sfn.IntegrationPattern.WAIT_FOR_TASK_TOKEN,
+      payload: sfn.TaskInput.fromObject({
+        taskToken: sfn.JsonPath.taskToken,
+        executionName: sfn.JsonPath.executionName,
+        input: {
+          idpk: sfn.JsonPath.stringAt('$.idpk'),
+          bidIdpk: sfn.JsonPath.stringAt('$.bidIdpk'),
+          cycleId: sfn.JsonPath.stringAt('$.cycleId'),
+          offerId: sfn.JsonPath.stringAt('$.offerId'),
+          swapId: sfn.JsonPath.stringAt('$.swapId'),
+          acceptIdpk: sfn.JsonPath.stringAt('$.acceptIdpk')
+        }
+      }),
+      resultPath: '$.acceptance',
+      taskTimeout: sfn.Timeout.at('$.deadlineCheck.acceptTimeoutSeconds')
+    });
+    buyerAceptar.addRetry(walletRetryProps);
+    buyerAceptar.addCatch(buyerRechazado, { errors: ['WalletPermanentError'], resultPath: '$.error' });
+    buyerAceptar.addCatch(buyerReconciliar, { errors: ['States.Timeout'], resultPath: '$.error' });
+    buyerAceptar.addCatch(buyerRechazado, { errors: ['States.ALL'], resultPath: '$.error' });
+
+    const buyerEvaluarAceptacion = new sfn.Choice(this, 'BuyerEvaluarAceptacion')
+      .when(sfn.Condition.stringEquals('$.acceptance.eventType', 'swap-settled'), buyerLiquidado)
+      .otherwise(buyerRechazado);
+    buyerAceptar.next(buyerEvaluarAceptacion);
+
+    const buyerRevisarPlazo = new tasks.LambdaInvoke(this, 'BuyerRevisarPlazo', {
+      stateName: 'RevisarPlazo',
+      lambdaFunction: this.buyerRevisarPlazoFn,
+      payloadResponseOnly: true,
+      resultPath: '$.deadlineCheck',
+      taskTimeout: sfn.Timeout.duration(Duration.seconds(15))
+    });
+    buyerRevisarPlazo.addRetry(masterRetryProps);
+    buyerRevisarPlazo.addCatch(buyerRechazado, { errors: ['States.ALL'], resultPath: '$.error' });
+
+    const buyerPlazoSuficiente = new sfn.Choice(this, 'BuyerPlazoSuficiente')
+      .when(sfn.Condition.booleanEquals('$.deadlineCheck.ok', true), buyerAceptar)
+      .otherwise(buyerRechazado);
+    buyerRevisarPlazo.next(buyerPlazoSuficiente);
+
+    const buyerVerificar = new tasks.LambdaInvoke(this, 'BuyerVerificar', {
+      stateName: 'Verificar',
+      lambdaFunction: this.buyerVerificarFn,
+      payloadResponseOnly: true,
+      resultPath: '$.verification',
+      taskTimeout: sfn.Timeout.duration(Duration.seconds(15))
+    });
+    buyerVerificar.addRetry(masterRetryProps);
+    buyerVerificar.addCatch(buyerRechazado, { errors: ['States.ALL'], resultPath: '$.error' });
+
+    const buyerEntradaValida = new sfn.Choice(this, 'BuyerEntradaValida')
+      .when(sfn.Condition.booleanEquals('$.verification.valid', true), buyerRevisarPlazo)
+      .otherwise(buyerRechazado);
+    buyerVerificar.next(buyerEntradaValida);
+
+    this.buyerStateMachine = new sfn.StateMachine(this, 'BuyerSwapSaga', {
+      stateMachineName: 'EnergyShark-BuyerSwapSaga',
+      stateMachineType: sfn.StateMachineType.STANDARD,
+      definitionBody: sfn.DefinitionBody.fromChainable(buyerVerificar),
+      timeout: Duration.minutes(25),
+      tracingEnabled: true
+    });
+    this.buyerAceptarFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['states:SendTaskSuccess', 'states:SendTaskFailure'],
+        // AWS no admite permisos a nivel de recurso en SendTask*: exigen Resource "*".
+        resources: ['*']
+      })
+    );
+
     // Permiso minimo para que Proponer y EsperarCierre resuelvan callbacks inmediatos (HTTP 200 / race)
     // Usa ARN determinista para evitar dependencia circular en CloudFormation.
     const stateMachineArn = this.formatArn({
@@ -391,6 +586,11 @@ export class SagaStack extends Stack {
     new CfnOutput(this, 'SellerSagaStateMachineArn', {
       value: this.sellerStateMachine.stateMachineArn,
       exportName: 'EnergyShark-SellerSagaStateMachineArn'
+    });
+
+    new CfnOutput(this, 'BuyerSagaStateMachineArn', {
+      value: this.buyerStateMachine.stateMachineArn,
+      exportName: 'EnergyShark-BuyerSagaStateMachineArn'
     });
 
     new CfnOutput(this, 'InternalHmacSecretArn', {
