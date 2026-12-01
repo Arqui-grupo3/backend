@@ -6,13 +6,15 @@ const ledger = require('../ledger');
 const seller = require('../seller');
 const sagas = require('../sagas');
 
-const PG_CONFIG = {
-  host: process.env.PGHOST || 'localhost',
-  port: Number(process.env.PGPORT || 5432),
-  user: process.env.PGUSER || 'pedro',
-  password: process.env.PGPASSWORD || '',
-  database: process.env.PGDATABASE || 'energyshark_test',
-};
+const PG_CONFIG = process.env.TEST_DATABASE_URL
+  ? { connectionString: process.env.TEST_DATABASE_URL }
+  : {
+      host: process.env.PGHOST || 'localhost',
+      port: Number(process.env.PGPORT || 5432),
+      user: process.env.PGUSER || 'pedro',
+      password: process.env.PGPASSWORD || '',
+      database: process.env.PGDATABASE || 'energyshark_test',
+    };
 
 test('verifySagaHmac acepta firma valida y rechaza firmas invalidas o vencidas', () => {
   const secret = 'test-hmac-secret-123';
@@ -114,7 +116,10 @@ test('recordSagaResult registra saga_runs y libera reserva de seller_bids de for
 
     const bidAfter = await pool.query('SELECT status FROM seller_bids WHERE idpk = $1', [bidIdpk]);
     assert.equal(bidAfter.rows[0].status, 'released');
-    assert.ok(published.some((m) => m.type === 'offer-updated' && m.data.remaining === 200));
+    const queued = await pool.query(
+      `SELECT payload FROM outbox WHERE kind = 'amqp' AND payload->>'type' = 'offer-updated' ORDER BY seq`
+    );
+    assert.ok(queued.rows.some((r) => r.payload?.data?.remaining === 200));
 
     // Reintento idempotente del mismo callback no falla ni duplica saga_runs
     const res2 = await sagas.recordSagaResult(pool, {
