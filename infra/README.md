@@ -5,6 +5,11 @@ Infraestructura como código del backend (RNF02), en AWS CDK con TypeScript. Cue
 | Stack | Contenido | Dueño |
 | --- | --- | --- |
 | `EnergyShark-Base` | Secretos de la wallet y del broker en Secrets Manager | P2 |
+| `EnergyShark-Frontend` | Bucket S3 privado y distribución CloudFront con OAC para `app.fasantamaria.me` | - |
+| `EnergyShark-Backend` | VPC pública, security group, rol, instancia EC2 Ubuntu 24.04 e IP elástica | - |
+| `EnergyShark-Api` | API HTTP de API Gateway con authorizer JWT de Auth0, proxy al backend y dominio `api.fasantamaria.me` | - |
+
+Los stacks Frontend, Backend y Api describen lo que ya existe para poder recrearlo en una cuenta limpia; no se despliegan sobre la cuenta actual.
 
 ## Requisitos
 

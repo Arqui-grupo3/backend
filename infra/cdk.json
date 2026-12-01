@@ -1,8 +1,34 @@
 {
   "app": "npx ts-node --prefer-ts-exts bin/infra.ts",
   "watch": {
-    "include": ["**"],
-    "exclude": ["README.md", "cdk*.json", "**/*.d.ts", "**/*.js", "tsconfig.json", "package*.json", "node_modules", "test"]
+    "include": [
+      "**"
+    ],
+    "exclude": [
+      "README.md",
+      "cdk*.json",
+      "**/*.d.ts",
+      "**/*.js",
+      "tsconfig.json",
+      "package*.json",
+      "node_modules",
+      "test"
+    ]
   },
-  "context": {}
+  "context": {
+    "frontendDomain": "app.fasantamaria.me",
+    "frontendCertificateArn": "arn:aws:acm:us-east-1:088674918891:certificate/8927c9a0-dc64-452b-b132-dc4464b1fa65",
+    "apiDomain": "api.fasantamaria.me",
+    "apiCertificateArn": "arn:aws:acm:us-east-2:088674918891:certificate/9dfbd172-c7c6-4bb3-9fb9-70a84af8c607",
+    "backendOrigin": "https://www.fasantamaria.me",
+    "auth0Issuer": "https://dev-f2hu17bmssjnxozb.us.auth0.com/",
+    "auth0Audience": "https://api.fasantamaria.me",
+    "ec2InstanceType": "t3.micro",
+    "ec2KeyPairName": "llave E0 arq",
+    "availability-zones:account=088674918891:region=us-east-2": [
+      "us-east-2a",
+      "us-east-2b",
+      "us-east-2c"
+    ]
+  }
 }
