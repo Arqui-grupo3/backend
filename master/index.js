@@ -39,6 +39,7 @@ let negotiationWorker;
 let outboxRelay;
 let outboxLagReporter;
 let outboxPruner;
+let orphanSagaReaper;
 let feedHub;
 
 const PORT = process.env.PORT || 3000;
@@ -952,6 +953,11 @@ initDb().then(async () => {
     onError: (err) => console.error('[outbox] Error midiendo el atraso:', err.message)
   });
   outboxPruner = outbox.startOutboxPruner(pool, { onError: (err) => console.error('[outbox] Error podando:', err.message) });
+  orphanSagaReaper = seller.startOrphanSagaReaper(pool, {
+    enabled: process.env.OUTBOX_RELAY_ENABLED === 'true',
+    connectorUrl: CONNECTOR_URL,
+    onError: (err) => console.error('[seller] Error liberando reservas huérfanas de saga:', err.message)
+  });
   feedHub = feed.createFeedHub(pool, { onError: (err) => console.error('[feed] Error:', err.message) });
   await feedHub.start();
      if (process.env.WALLET_BASE_URL && process.env.WALLET_API_KEY) {
