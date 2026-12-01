@@ -4,7 +4,7 @@ require('newrelic');
 const log = require('./log');
 log.install({ component: 'master' });
 const express = require('express');
-const { createPublicKey, randomUUID, verify } = require('crypto');
+const { createPublicKey, randomUUID, timingSafeEqual, verify } = require('crypto');
 const { Pool } = require('pg');
 const ledger = require('./ledger');
 const reports = require('./reports');
@@ -21,6 +21,7 @@ const cycles = require('./cycles');
 const sagas = require('./sagas');
 const outbox = require('./outbox');
 const outboxTelemetry = require('./outbox/telemetry');
+const feed = require('./feed');
 const { SFNClient } = require('@aws-sdk/client-sfn');
 const { createWalletClient } = require('./wallet');
 
@@ -37,12 +38,15 @@ let reportWorker;
 let negotiationWorker;
 let outboxRelay;
 let outboxLagReporter;
+let feedHub;
 
 const PORT = process.env.PORT || 3000;
 const AUTH_REQUIRED = process.env.AUTH_REQUIRED === 'true';
 const AUTH0_ISSUER = process.env.AUTH0_ISSUER;
 const AUTH0_AUDIENCE = process.env.AUTH0_AUDIENCE;
 const AUTH0_JWKS_URL = process.env.AUTH0_JWKS_URL || (AUTH0_ISSUER ? `${AUTH0_ISSUER.replace(/\/$/, '')}/.well-known/jwks.json` : null);
+const FEED_TICKET_SECRET = process.env.FEED_TICKET_SECRET;
+const ALERT_WEBHOOK_SECRET = process.env.ALERT_WEBHOOK_SECRET;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
 const CONNECTOR_URL = process.env.CONNECTOR_URL || 'http://connector:3001';
 const MAX_PAGE_LIMIT = 100;
@@ -842,6 +846,51 @@ app.get('/connectivity', authenticate, async (req, res) => {
   }
 });
 
+app.post('/admin/feed-ticket', authenticate, (req, res) => {
+  res.json({ ticket: feed.issueTicket(FEED_TICKET_SECRET, req.auth?.sub), expiresInMs: feed.TICKET_TTL_MS });
+});
+
+app.get('/admin/feed', async (req, res) => {
+  if (!feed.verifyTicket(FEED_TICKET_SECRET, req.query.ticket)) {
+    return res.status(401).json({ error: 'Ticket invalido o vencido' });
+  }
+  const raw = req.get('last-event-id') ?? req.query.lastEventId;
+  const lastEventId = raw === undefined ? null : Number(raw);
+  if (lastEventId !== null && !Number.isSafeInteger(lastEventId)) {
+    return res.status(400).json({ error: 'Last-Event-ID invalido' });
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  res.write('retry: 3000\n\n');
+  try {
+    const unsubscribe = await feedHub.subscribe(res, lastEventId);
+    req.on('close', unsubscribe);
+  } catch (err) {
+    console.error('[feed] Error al suscribir un cliente:', err.message);
+    res.end();
+  }
+});
+
+app.post('/internal/alerts', async (req, res) => {
+  const given = Buffer.from(req.get('x-alert-secret') ?? '');
+  const expected = Buffer.from(ALERT_WEBHOOK_SECRET);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+    return res.status(401).json({ error: 'No autorizado' });
+  }
+  const { title, priority, state, url } = req.body;
+  try {
+    await pool.query("SELECT feed_publish('alert', $1, NULL, $2, $3)", [state, url, { title, priority, state, url }]);
+    res.status(204).end();
+  } catch (err) {
+    console.error('[feed] Error registrando alerta:', err.message);
+    res.status(500).json({ error: 'Error interno al registrar la alerta' });
+  }
+});
+
 app.post('/internal/sagas/:idpk/resultado', async (req, res) => {
   const idpk = req.params.idpk;
   const check = sagas.verifySagaHmac({
@@ -881,7 +930,7 @@ app.get('/negotiations', authenticate, async (req, res) => {
   }
 });
 
-initDb().then(() => {
+initDb().then(async () => {
   reportWorker = reports.startWorker(pool, { enabled: REPORTS_ENABLED });
 
   negotiationWorker = negotiations.startWorker(pool, async envelope => {
@@ -901,6 +950,8 @@ initDb().then(() => {
     record: outboxTelemetry.recordLag,
     onError: (err) => console.error('[outbox] Error midiendo el atraso:', err.message)
   });
+  feedHub = feed.createFeedHub(pool, { onError: (err) => console.error('[feed] Error:', err.message) });
+  await feedHub.start();
      if (process.env.WALLET_BASE_URL && process.env.WALLET_API_KEY) {
      wallet = createWalletClient({ pool, baseUrl: process.env.WALLET_BASE_URL, apiKey: process.env.WALLET_API_KEY });
      walletWorker = wallet.startRetryWorker();
