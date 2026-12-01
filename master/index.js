@@ -38,6 +38,7 @@ let reportWorker;
 let negotiationWorker;
 let outboxRelay;
 let outboxLagReporter;
+let outboxPruner;
 let feedHub;
 
 const PORT = process.env.PORT || 3000;
@@ -950,6 +951,7 @@ initDb().then(async () => {
     record: outboxTelemetry.recordLag,
     onError: (err) => console.error('[outbox] Error midiendo el atraso:', err.message)
   });
+  outboxPruner = outbox.startOutboxPruner(pool, { onError: (err) => console.error('[outbox] Error podando:', err.message) });
   feedHub = feed.createFeedHub(pool, { onError: (err) => console.error('[feed] Error:', err.message) });
   await feedHub.start();
      if (process.env.WALLET_BASE_URL && process.env.WALLET_API_KEY) {

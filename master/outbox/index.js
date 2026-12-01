@@ -152,6 +152,29 @@ function startLagReporter(pool, { record, intervalMs = 15_000, now = () => new D
   return { stop: () => clearInterval(timer) };
 }
 
+const RETENTION_MS = 14 * 24 * 60 * 60_000;
+
+async function pruneOutbox(pool, now = new Date()) {
+  const { rowCount } = await pool.query(
+    "DELETE FROM outbox WHERE status = 'published' AND published_at < $1",
+    [new Date(+now - RETENTION_MS)]
+  );
+  return rowCount;
+}
+
+function startOutboxPruner(pool, { intervalMs = 60 * 60_000, now = () => new Date(), onError }) {
+  const tick = async () => {
+    try {
+      await pruneOutbox(pool, now());
+    } catch (err) {
+      onError(err);
+    }
+  };
+  const timer = setInterval(tick, intervalMs);
+  tick();
+  return { stop: () => clearInterval(timer) };
+}
+
 function startRelay(pool, handlers, {
   enabled,
   intervalMs = 1_000,
@@ -211,5 +234,7 @@ module.exports = {
   startExecutionHandler,
   getLag,
   startLagReporter,
+  pruneOutbox,
+  startOutboxPruner,
   startRelay
 };

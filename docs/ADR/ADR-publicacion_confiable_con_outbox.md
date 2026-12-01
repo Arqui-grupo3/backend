@@ -60,7 +60,7 @@ La E3 prescribe una tabla outbox para el `negotiation-report`, los mensajes de l
 7. **Plazo vencido.** Una fila cuyo `deadline_at` ya pasó queda en `expired` y no se publica: un `offer-updated` después de `closesAt` o un reporte después de `validUntil` los rechazaría el protocolo de todos modos. Queda registrada y cuenta en la medición.
 8. **Entrega al menos una vez.** Si el relay se cae después del confirm y antes de marcar la fila, la vuelve a publicar con el mismo `idpk`. Es seguro porque los receptores deduplican por `idpk` y la saga por nombre de ejecución.
 9. **Migración.** `report_jobs` sigue decidiendo **cuándo** y **qué** reportar; en vez de publicar, escribe la fila del outbox. Las funciones de oferta reemplazan `dispatchToConnector` por la inserción, dentro de la transacción que ya cambia la oferta. Se despliega con el nodo en operación: primero el relay y la tabla, después cada productor por separado, para no perder ciclos.
-10. **Poda.** Las filas `published` de más de 14 días se borran cada noche. Antes, la tabla sirve de fuente para el feed SSE del panel (RF01).
+10. **Poda.** Las filas `published` de más de 14 días se borran cada hora desde `master` (`startOutboxPruner`), con un índice parcial sobre `published_at`. Las filas `pending`, `failed` y `expired` no se borran: son las que alguien tiene que mirar.
 
 ## Objetivos y medición
 
