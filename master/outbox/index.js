@@ -127,9 +127,29 @@ function startExecutionHandler(sfnClient, { timeoutMs = 10_000 } = {}) {
 
 async function getLag(pool, now = new Date()) {
   const { rows: [row] } = await pool.query(
-    `SELECT count(*)::int AS pending, min(created_at) AS oldest FROM outbox WHERE status = 'pending'`
+    `SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending,
+            count(*) FILTER (WHERE status = 'failed')::int AS failed,
+            min(created_at) FILTER (WHERE status = 'pending') AS oldest
+       FROM outbox`
   );
-  return { pending: row.pending, oldestPendingAgeMs: row.oldest ? +now - +row.oldest : 0 };
+  return {
+    pending: row.pending,
+    failed: row.failed,
+    oldestPendingAgeMs: row.oldest ? +now - +row.oldest : 0
+  };
+}
+
+function startLagReporter(pool, { record, intervalMs = 15_000, now = () => new Date(), onError }) {
+  const tick = async () => {
+    try {
+      record(await getLag(pool, now()));
+    } catch (err) {
+      onError(err);
+    }
+  };
+  const timer = setInterval(tick, intervalMs);
+  tick();
+  return { stop: () => clearInterval(timer) };
 }
 
 function startRelay(pool, handlers, {
@@ -190,5 +210,6 @@ module.exports = {
   connectorHandler,
   startExecutionHandler,
   getLag,
+  startLagReporter,
   startRelay
 };
