@@ -66,13 +66,18 @@ La E3 prescribe una tabla outbox para el `negotiation-report`, los mensajes de l
 
 Se miden desde la propia tabla `outbox` y se exportan a New Relic. El valor medido se agrega aquí antes de entregar.
 
-| Objetivo | Medida | Meta |
-| --- | --- | --- |
-| Cambios de estado sin su mensaje (fijado) | Ofertas, cambios de `remaining`, retiros, reportes y sagas iniciadas sin fila en `outbox` | 0 |
-| Atraso tras la recuperación (fijado) | `now() - min(created_at)` de las filas `pending`, desde que vuelven el contenedor o el broker | 0 en ≤ 60 s |
-| Reporte dentro de la ventana (fijado) | Reportes publicados antes de `validUntil` cuando la recuperación ocurrió antes | 100 % |
-| Atraso en operación normal | p95 de `published_at - created_at` | ≤ 2 s |
-| Mensajes inventados | Mensajes publicados sin fila en `outbox`, o con un `idpk` distinto al registrado | 0 |
+| Objetivo | Medida | Meta | Medido en producción (1-12-2026) |
+| --- | --- | --- | --- |
+| Cambios de estado sin su mensaje (fijado) | Ofertas, cambios de `remaining`, retiros, reportes y sagas iniciadas sin fila en `outbox` | 0 | 0 en las dos pruebas de caída: toda fila creada durante el corte se publicó |
+| Atraso tras la recuperación (fijado) | `now() - min(created_at)` de las filas `pending`, desde que vuelven el contenedor o el broker | 0 en ≤ 60 s | Corte del broker de 78 s: 0 a los 36 s. Caída de `master` con el broker cortado: 0 a los 5 s |
+| Reporte dentro de la ventana (fijado) | Reportes publicados antes de `validUntil` cuando la recuperación ocurrió antes | 100 % | 100 %. El reporte de `cycle-251775` necesitó 23 intentos y salió 2 min 41 s después de creado, antes del cierre |
+| Atraso en operación normal | p95 de `published_at - created_at` | ≤ 2 s | 0,42 s, sobre 339 filas publicadas al primer intento |
+| Mensajes inventados | Mensajes publicados sin fila en `outbox`, o con un `idpk` distinto al registrado | 0 | 0: la fila pendiente al matar `master` salió una vez, con el mismo `msg_id` |
+
+Pruebas de caída (3.3), hechas con el mercado abierto y fuera de la ventana del reporte:
+
+- **Corte del broker:** salida al puerto 5671 bloqueada con `iptables` de 21:08:06 a 21:09:24 UTC. Se acumularon 2 filas, con una edad máxima de 62 s; el relay reintentó hasta 5 veces por fila.
+- **Caída del contenedor:** con el broker bloqueado desde las 21:27:51 UTC, la fila `seq 339` (`offer-updated`) quedó pendiente. `docker kill master` y restauración a las 21:28:44; la fila se publicó a las 21:28:48 con el mismo `msg_id` y 3 intentos.
 
 ## Consecuencias
 
