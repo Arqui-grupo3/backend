@@ -223,10 +223,54 @@ test('el handler del connector distingue 400 permanente de 503 transitorio', asy
 
 test('getLag entrega la edad de la fila pendiente más antigua', async (t) => {
   const pool = await fixture(t);
-  assert.deepEqual(await outbox.getLag(pool, at(0)), { pending: 0, oldestPendingAgeMs: 0 });
+  assert.deepEqual(await outbox.getLag(pool, at(0)), { pending: 0, failed: 0, oldestPendingAgeMs: 0 });
   await inTransaction(pool, (client) => outbox.enqueue(client, offerMessage()));
   await inTransaction(pool, (client) => outbox.enqueue(client, offerMessage({ aggregateKey: 'otra', now: at(10_000) })));
-  assert.deepEqual(await outbox.getLag(pool, at(30_000)), { pending: 2, oldestPendingAgeMs: 30_000 });
+  assert.deepEqual(await outbox.getLag(pool, at(30_000)), { pending: 2, failed: 0, oldestPendingAgeMs: 30_000 });
+});
+
+test('getLag cuenta las fallidas y no considera publicadas, fallidas ni expiradas para la edad', async (t) => {
+  const pool = await fixture(t);
+  for (const [key, ms] of [['publicada', 0], ['fallida', 1_000], ['expirada', 2_000], ['pendiente', 20_000]]) {
+    await inTransaction(pool, (client) => outbox.enqueue(client, offerMessage({ aggregateKey: key, now: at(ms) })));
+  }
+  await pool.query(`UPDATE outbox SET status = CASE aggregate_key
+    WHEN 'publicada' THEN 'published' WHEN 'fallida' THEN 'failed' WHEN 'expirada' THEN 'expired' ELSE status END`);
+  assert.deepEqual(await outbox.getLag(pool, at(30_000)), { pending: 1, failed: 1, oldestPendingAgeMs: 10_000 });
+});
+
+test('startLagReporter mide al arrancar y deja de medir con stop', async (t) => {
+  const pool = await fixture(t);
+  await inTransaction(pool, (client) => outbox.enqueue(client, offerMessage()));
+  const samples = [];
+  let resolveFirst;
+  const first = new Promise((r) => { resolveFirst = r; });
+  const reporter = outbox.startLagReporter(pool, {
+    record: (lag) => { samples.push(lag); resolveFirst(); },
+    intervalMs: 60_000,
+    now: clock(5_000),
+    onError: (err) => assert.fail(err.message)
+  });
+  await first;
+  reporter.stop();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(samples, [{ pending: 1, failed: 0, oldestPendingAgeMs: 5_000 }]);
+});
+
+test('startLagReporter informa el error y sigue vivo si la consulta falla', async (t) => {
+  const pool = await fixture(t);
+  const errors = [];
+  let resolveError;
+  const failed = new Promise((r) => { resolveError = r; });
+  await pool.query('DROP TABLE outbox');
+  const reporter = outbox.startLagReporter(pool, {
+    record: () => assert.fail('no debe registrar sin tabla'),
+    intervalMs: 60_000,
+    onError: (err) => { errors.push(err.message); resolveError(); }
+  });
+  await failed;
+  reporter.stop();
+  assert.match(errors[0], /outbox/);
 });
 
 test('el relay despierta con NOTIFY al hacer commit y se detiene limpio', async (t) => {
