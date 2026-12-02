@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1870" height="1050" viewBox="0 0 1870 1050"><defs><marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10" fill="none" stroke="#3d444d" stroke-width="1.4"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/>
+<path d="M40,138 L50,128 L410,128 L410,258 L400,268 L40,268 Z" fill="#e7ebf0" stroke="#8c959f"/><rect x="40" y="138" width="360" height="130" fill="#f3f5f8" stroke="#8c959f"/><line x1="400" y1="138" x2="410" y2="128" stroke="#8c959f"/>
+<text x="52" y="157" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12.5" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="start">CloudFront + S3</text>
+<path d="M40,370 L50,360 L410,360 L410,640 L400,650 L40,650 Z" fill="#e7ebf0" stroke="#8c959f"/><rect x="40" y="370" width="360" height="280" fill="#f3f5f8" stroke="#8c959f"/><line x1="400" y1="370" x2="410" y2="360" stroke="#8c959f"/>
+<text x="52" y="389" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12.5" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="start">API Gateway · api.fasantamaria.me</text>
+<path d="M520,160 L530,150 L1330,150 L1330,950 L1320,960 L520,960 Z" fill="#e7ebf0" stroke="#8c959f"/><rect x="520" y="160" width="800" height="800" fill="#f3f5f8" stroke="#8c959f"/><line x1="1320" y1="160" x2="1330" y2="150" stroke="#8c959f"/>
+<text x="532" y="179" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12.5" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="start">EC2 · Docker Compose</text>
+<circle cx="220" cy="52" r="9" fill="#fff" stroke="#1f2328" stroke-width="1.3"/><line x1="220" y1="61" x2="220" y2="86" stroke="#1f2328" stroke-width="1.3"/><line x1="205" y1="70" x2="235" y2="70" stroke="#1f2328" stroke-width="1.3"/><line x1="220" y1="86" x2="208" y2="104" stroke="#1f2328" stroke-width="1.3"/><line x1="220" y1="86" x2="232" y2="104" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M220,126 L220,165" fill="none" stroke="#3d444d" stroke-width="1.2" marker-end="url(#flecha)"/>
+<rect x="70" y="165" width="300" height="80" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="348" y="173" width="14" height="17" fill="#ffffff" stroke="#1f2328"/><rect x="344" y="176" width="8" height="4" fill="#ffffff" stroke="#1f2328"/><rect x="344" y="183" width="8" height="4" fill="#ffffff" stroke="#1f2328"/>
+<rect x="70" y="405" width="300" height="70" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="348" y="413" width="14" height="17" fill="#ffffff" stroke="#1f2328"/><rect x="344" y="416" width="8" height="4" fill="#ffffff" stroke="#1f2328"/><rect x="344" y="423" width="8" height="4" fill="#ffffff" stroke="#1f2328"/>
+<rect x="70" y="545" width="300" height="70" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="348" y="553" width="14" height="17" fill="#ffffff" stroke="#1f2328"/><rect x="344" y="556" width="8" height="4" fill="#ffffff" stroke="#1f2328"/><rect x="344" y="563" width="8" height="4" fill="#ffffff" stroke="#1f2328"/>
+<line x1="220.0" y1="326.0" x2="220" y2="405" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M220,245 L220,305" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<rect x="60" y="820" width="320" height="76" rx="3" fill="#fff8e6" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="358" y="828" width="14" height="17" fill="#fff8e6" stroke="#1f2328"/><rect x="354" y="831" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/><rect x="354" y="838" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/>
+<line x1="130.0" y1="748.0" x2="130" y2="820" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="300.0" y1="748.0" x2="300" y2="820" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M300,615 L300,727" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M70,205 L25,205 L25,740 L117,740" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<rect x="560" y="195" width="560" height="64" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="1098" y="203" width="14" height="17" fill="#ffffff" stroke="#1f2328"/><rect x="1094" y="206" width="8" height="4" fill="#ffffff" stroke="#1f2328"/><rect x="1094" y="213" width="8" height="4" fill="#ffffff" stroke="#1f2328"/>
+<rect x="560" y="420" width="560" height="140" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="1098" y="428" width="14" height="17" fill="#ffffff" stroke="#1f2328"/><rect x="1094" y="431" width="8" height="4" fill="#ffffff" stroke="#1f2328"/><rect x="1094" y="438" width="8" height="4" fill="#ffffff" stroke="#1f2328"/>
+<rect x="1140" y="640" width="160" height="70" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="1278" y="648" width="14" height="17" fill="#ffffff" stroke="#1f2328"/><rect x="1274" y="651" width="8" height="4" fill="#ffffff" stroke="#1f2328"/><rect x="1274" y="658" width="8" height="4" fill="#ffffff" stroke="#1f2328"/>
+<path d="M600,812 A150.0,12 0 0 1 900,812 L900,908 A150.0,12 0 0 1 600,908 Z" fill="#fff" stroke="#1f2328" stroke-width="1.3"/><path d="M600,812 A150.0,12 0 0 0 900,812" fill="none" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="660.0" y1="120.0" x2="660" y2="195" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M370,215 L430,215 L430,72 L660,72 L660,99" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M370,440 L460,440 L460,72" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<circle cx="460" cy="72" r="2.6" fill="#3d444d"/>
+<circle cx="430" cy="72" r="2.6" fill="#3d444d"/>
+<path d="M660,72 L1835,72 L1835,880 L1810,880" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M1810,340 L1835,340" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<circle cx="1835" cy="340" r="2.6" fill="#3d444d"/>
+<line x1="600.0" y1="353.0" x2="600" y2="420" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M600,259 L600,332" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<line x1="720.0" y1="353.0" x2="720" y2="420" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M720,259 L720,332" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<line x1="840.0" y1="353.0" x2="840" y2="420" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M840,259 L840,332" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<line x1="960.0" y1="353.0" x2="960" y2="420" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M960,259 L960,332" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<line x1="1182.0" y1="520.0" x2="1120" y2="520" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M1190,640 L1190,533" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<line x1="1220.0" y1="762.0" x2="1220" y2="710" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M1090,560 L1090,770 L1207,770" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<line x1="680.0" y1="708.0" x2="680" y2="800" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="820.0" y1="708.0" x2="820" y2="800" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M680,560 L680,687" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M820,560 L820,687" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<rect x="1520" y="150" width="290" height="100" rx="3" fill="#fff8e6" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="1788" y="158" width="14" height="17" fill="#fff8e6" stroke="#1f2328"/><rect x="1784" y="161" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/><rect x="1784" y="168" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/>
+<rect x="1520" y="300" width="290" height="80" rx="3" fill="#fff8e6" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="1788" y="308" width="14" height="17" fill="#fff8e6" stroke="#1f2328"/><rect x="1784" y="311" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/><rect x="1784" y="318" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/>
+<rect x="1520" y="650" width="290" height="80" rx="3" fill="#fff8e6" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="1788" y="658" width="14" height="17" fill="#fff8e6" stroke="#1f2328"/><rect x="1784" y="661" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/><rect x="1784" y="668" width="8" height="4" fill="#fff8e6" stroke="#1f2328"/>
+<rect x="1520" y="790" width="290" height="130" rx="3" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+<rect x="1788" y="798" width="14" height="17" fill="#ffffff" stroke="#1f2328"/><rect x="1784" y="801" width="8" height="4" fill="#ffffff" stroke="#1f2328"/><rect x="1784" y="808" width="8" height="4" fill="#ffffff" stroke="#1f2328"/>
+<line x1="1388.0" y1="175.0" x2="1520" y2="175" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="1388.0" y1="225.0" x2="1520" y2="225" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="1388.0" y1="340.0" x2="1520" y2="340" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="1388.0" y1="690.0" x2="1520" y2="690" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="1388.0" y1="820.0" x2="1520" y2="820" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="1388.0" y1="860.0" x2="1520" y2="860" stroke="#1f2328" stroke-width="1.3"/>
+<line x1="1388.0" y1="900.0" x2="1520" y2="900" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M1120,430 L1330,430 L1330,175 L1367,175" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M1120,445 L1343,445 L1343,225 L1367,225" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M1120,460 L1356,460 L1356,340 L1367,340" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M1300,660 L1356,660 L1356,460" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<circle cx="1356" cy="460" r="2.6" fill="#3d444d"/>
+<path d="M1300,690 L1367,690" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M1000,560 L1000,900 L1367,900" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M1030,560 L1030,860 L1367,860" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<path d="M1060,560 L1060,820 L1367,820" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<rect x="40" y="930" width="330" height="92" fill="#fff" stroke="#8c959f" rx="3"/>
+<line x1="62.0" y1="974.0" x2="54" y2="974" stroke="#1f2328" stroke-width="1.3"/>
+<path d="M50,1002 L57,1002" fill="none" stroke="#3d444d" stroke-width="1.2"/>
+<text x="935.0" y="34" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="18" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Diagrama UML de componentes · nodo REE e interfaces (E3)</text>
+<text x="220" y="120" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="normal" font-style="normal" fill="#1f2328" text-anchor="middle">Operador</text>
+<text x="220.0" y="187" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Frontend SPA</text>
+<text x="220.0" y="204" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">React · app.fasantamaria.me</text>
+<text x="220.0" y="427" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Enrutador HTTP</text>
+<text x="220.0" y="444" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">rutas autenticadas → nginx</text>
+<text x="220.0" y="567" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Authorizer JWT</text>
+<text x="220.0" y="584" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">firma, iss y aud del token</text>
+<circle cx="220" cy="318" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="240" y="322" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IApiPublica</text>
+<path d="M207,318 A13,13 0 0 1 233,318" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<text x="220.0" y="842" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">«externo»</text>
+<text x="220.0" y="858" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Auth0</text>
+<text x="220.0" y="875" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">OIDC · JWKS</text>
+<circle cx="130" cy="740" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="150" y="744" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IIdentidadOIDC</text>
+<circle cx="300" cy="740" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="320" y="744" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IJwksAuth0</text>
+<path d="M287,740 A13,13 0 0 1 313,740" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M130,727 A13,13 0 0 0 130,753" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<text x="840.0" y="217" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">nginx</text>
+<text x="840.0" y="234" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">TLS · www.fasantamaria.me · proxy hacia master</text>
+<text x="840.0" y="442" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">master</text>
+<text x="840.0" y="459" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">Node 22 + Express · única pieza que escribe en la base</text>
+<text x="840.0" y="474" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">API REST · ledger · vendedor · comprador</text>
+<text x="840.0" y="489" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">outbox relay · feed hub (LISTEN/NOTIFY)</text>
+<text x="840.0" y="504" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">reanudador de sagas (task tokens)</text>
+<text x="1220.0" y="662" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">connector</text>
+<text x="1220.0" y="679" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">Node 22 + amqplib</text>
+<text x="750.0" y="844" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">PostgreSQL 16</text>
+<text x="750.0" y="861" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">ledger · outbox · feed_events</text>
+<text x="750.0" y="876" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">saga_runs · configuración</text>
+<circle cx="660" cy="112" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="680" y="116" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IHttpsWww</text>
+<path d="M647,112 A13,13 0 0 1 673,112" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<rect x="217.95999999999998" y="53.5" width="202.04000000000002" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="424" y="64" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="end">SPA: SSE GET /admin/feed (ticket)</text>
+<rect x="304.76" y="291.5" width="143.24" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="452" y="302" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="end">proxy (JWT ya validado)</text>
+<rect x="1645.48" y="277.5" width="178.52" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="1828" y="288" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="end">webhook POST /internal/alerts</text>
+<rect x="1592.56" y="549.5" width="231.44000000000003" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="1828" y="560" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="end">callback HMAC de las Lambdas Resultado</text>
+<circle cx="600" cy="345" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="620" y="349" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IApiNodo</text>
+<path d="M587,345 A13,13 0 0 1 613,345" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<circle cx="720" cy="345" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="740" y="349" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IFeedSSE</text>
+<path d="M707,345 A13,13 0 0 1 733,345" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<circle cx="840" cy="345" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="860" y="349" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">ICallbackSaga</text>
+<path d="M827,345 A13,13 0 0 1 853,345" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<circle cx="960" cy="345" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="980" y="349" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IWebhookAlertas</text>
+<path d="M947,345 A13,13 0 0 1 973,345" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<circle cx="1190" cy="520" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1210" y="524" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IIngestaEventos</text>
+<path d="M1177,520 A13,13 0 0 0 1203,520" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<rect x="1194" y="589.5" width="107.96000000000001" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="1198" y="600" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="start">/events · /market</text>
+<circle cx="1220" cy="770" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1220" y="795" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="middle">IPublicacion</text>
+<path d="M1220,757 A13,13 0 0 0 1220,783" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<rect x="1094" y="749.5" width="72.68" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="1098" y="760" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="start">outbox amqp</text>
+<circle cx="680" cy="700" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="700" y="704" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">ISql</text>
+<circle cx="820" cy="700" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="840" y="704" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IListenNotify</text>
+<path d="M667,700 A13,13 0 0 1 693,700" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M807,700 A13,13 0 0 1 833,700" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1665.0" y="172" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">«externo»</text>
+<text x="1665.0" y="188" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Wallet de la central</text>
+<text x="1665.0" y="205" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">wallet.iic2173.org</text>
+<text x="1665.0" y="220" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">fuente de verdad de CR y KWH</text>
+<text x="1665.0" y="322" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">«externo»</text>
+<text x="1665.0" y="338" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">New Relic</text>
+<text x="1665.0" y="355" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">APM · Logs · Alertas</text>
+<text x="1665.0" y="672" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">«externo»</text>
+<text x="1665.0" y="688" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Broker RabbitMQ</text>
+<text x="1665.0" y="705" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">broker.iic2173.org:5671 (AMQPS)</text>
+<text x="1665.0" y="812" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">«subsistema»</text>
+<text x="1665.0" y="828" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="middle">Saga serverless</text>
+<text x="1665.0" y="845" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">pila EnergyShark-Saga (CDK)</text>
+<text x="1665.0" y="860" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">Step Functions · 12 Lambdas</text>
+<text x="1665.0" y="875" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">DynamoDB · Secrets Manager</text>
+<text x="1665.0" y="890" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#57606a" text-anchor="middle">máquinas del vendedor y del comprador</text>
+<circle cx="1380" cy="175" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1388" y="162" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IWalletREST</text>
+<circle cx="1380" cy="225" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1388" y="212" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IWalletJWKS</text>
+<circle cx="1380" cy="340" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1388" y="327" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">ITelemetria</text>
+<circle cx="1380" cy="690" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1388" y="677" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IAMQPS</text>
+<circle cx="1380" cy="820" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1388" y="807" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">IStartExecution</text>
+<circle cx="1380" cy="860" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1388" y="847" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">ITaskCallback</text>
+<circle cx="1380" cy="900" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1388" y="887" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start">ITaskTokens</text>
+<path d="M1380,162 A13,13 0 0 0 1380,188" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M1380,212 A13,13 0 0 0 1380,238" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M1380,327 A13,13 0 0 0 1380,353" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M1380,677 A13,13 0 0 0 1380,703" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M1380,887 A13,13 0 0 0 1380,913" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M1380,847 A13,13 0 0 0 1380,873" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M1380,807 A13,13 0 0 0 1380,833" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<rect x="1096" y="802.5" width="137.36" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="1100" y="813" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="start">outbox start-execution</text>
+<rect x="1096" y="842.5" width="196.16000000000003" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="1100" y="853" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="start">reanuda: SendTaskSuccess/Failure</text>
+<rect x="1096" y="882.5" width="125.60000000000001" height="15.5" fill="#ffffff" opacity="0.92"/>
+<text x="1100" y="893" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="10.5" font-weight="normal" font-style="italic" fill="#57606a" text-anchor="start">UpdateItem del token</text>
+<text x="52" y="950" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#1f2328" text-anchor="start">Notación</text>
+<circle cx="70" cy="974" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="90" y="978" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="12" font-weight="bold" font-style="normal" fill="#0b4f8a" text-anchor="start"></text>
+<text x="88" y="978" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#1f2328" text-anchor="start">Interfaz provista (la ofrece el componente)</text>
+<circle cx="70" cy="1002" r="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M70,989 A13,13 0 0 0 70,1015" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<text x="88" y="1006" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif" font-size="11" font-weight="normal" font-style="normal" fill="#1f2328" text-anchor="start">Interfaz requerida (socket del consumidor)</text>
+</svg>
